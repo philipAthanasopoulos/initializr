@@ -13,6 +13,7 @@ import org.springframework.util.StringUtils;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import static java.lang.reflect.Modifier.*;
@@ -37,6 +38,10 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
         S sourceCode = this.sourceFactory.get();
 
         for (DomainClassDescription domainClassDescription : domainClassDescriptions) {
+            // Only these have the service that the tools call
+            if (!domainClassDescription.isGenerateFrontendController() && !domainClassDescription.isGenerateRestController()) {
+                continue;
+            }
             JavaCompilationUnit mcpServiceCompilationUnit = (JavaCompilationUnit) sourceCode.
                     createCompilationUnit(this.description.getPackageName() + ".mcpServices", domainClassDescription.getClassName() + "McpService");
             JavaTypeDeclaration mcpServiceTypeDeclaration = mcpServiceCompilationUnit.createTypeDeclaration(domainClassDescription.getClassName() + "McpService");
@@ -115,7 +120,7 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
         String domainClassName = domainClassDescription.getClassName();
         CodeBlock code = CodeBlock.of(
                 """
-                        Optional<$L> $L = Optional.ofNullable($LService.get$LById(id));
+                        $T<$T> $L = $T.ofNullable($LService.get$LById(id));
                         if ($L.isPresent()) {
                             if ($L.get().get$L().equals($L)) {
                                 $LService.delete$LById(id);
@@ -127,8 +132,10 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
                             return \"$L not found\";
                         }
                         """,
-                domainClassName,
+                Optional.class,
+                getDomainClass(domainClassDescription),
                 "optional" + domainClassName,
+                Optional.class,
                 domainClassName.toLowerCase(),
                 domainClassName,
                 "optional" + domainClassName,
@@ -167,14 +174,14 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
 
 
         CodeBlock code = CodeBlock.of("""
-                        $L $L = new $L();
+                        $T $L = new $T();
                         $L
                         $LService.save$L($L);
                         return "$L created successfully";
                         """,
-                domainClassName,
+                getDomainClass(domainClassDescription),
                 domainClassName.toLowerCase(),
-                domainClassName,
+                getDomainClass(domainClassDescription),
                 entityArgumentsSetCodeBlock,
                 domainClassName.toLowerCase(),
                 domainClassName,
@@ -206,5 +213,9 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
                 );
 
         mcpServiceTypeDeclaration.addMethodDeclaration(createEntityMethodDeclaration);
+    }
+
+    private ClassName getDomainClass(DomainClassDescription domainClassDescription) {
+        return ClassName.of(this.description.getPackageName() + ".domain." + domainClassDescription.getClassName());
     }
 }

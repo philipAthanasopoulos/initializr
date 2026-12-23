@@ -21,6 +21,8 @@ import java.util.Arrays;
 import io.spring.initializr.generator.condition.ProjectGenerationCondition;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.version.Version;
+import io.spring.initializr.generator.version.VersionParser;
+import io.spring.initializr.generator.version.VersionRange;
 
 import org.springframework.context.annotation.ConditionContext;
 import org.springframework.core.type.AnnotatedTypeMetadata;
@@ -33,6 +35,8 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
  * @author Stephane Nicoll
  */
 public class OnGradleVersionCondition extends ProjectGenerationCondition {
+
+	private static final VersionRange SPRING_BOOT_4_0_OR_LATER = VersionParser.DEFAULT.parseRange("4.0.0-M1");
 
 	@Override
 	protected boolean matches(ProjectDescription description, ConditionContext context,
@@ -50,7 +54,7 @@ public class OnGradleVersionCondition extends ProjectGenerationCondition {
 		if (platformVersion == null) {
 			return null;
 		}
-		return "8";
+		return SPRING_BOOT_4_0_OR_LATER.match(platformVersion) ? "9" : "8";
 	}
 
 }

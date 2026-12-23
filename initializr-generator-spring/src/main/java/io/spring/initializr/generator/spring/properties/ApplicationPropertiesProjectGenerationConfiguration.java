@@ -16,6 +16,7 @@
 
 package io.spring.initializr.generator.spring.properties;
 
+import io.spring.initializr.generator.condition.ConditionalOnRequestedDependency;
 import io.spring.initializr.generator.project.ProjectGenerationConfiguration;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -39,6 +40,16 @@ class ApplicationPropertiesProjectGenerationConfiguration {
 	@Bean
 	ApplicationPropertiesContributor applicationPropertiesContributor(ApplicationProperties applicationProperties) {
 		return new ApplicationPropertiesContributor(applicationProperties);
+	}
+
+	@Bean
+	@ConditionalOnRequestedDependency("spring-ai-mcp-server")
+	ApplicationPropertiesCustomizer mcpServerApplicationPropertiesCustomizer() {
+		return (properties) -> {
+			properties.add("spring.ai.mcp.server.protocol", "streamable");
+			properties.add("spring.ai.mcp.server.type", "SYNC");
+			properties.add("spring.ai.mcp.server.name", "${MCP-SERVER-NAME}");
+		};
 	}
 
 }

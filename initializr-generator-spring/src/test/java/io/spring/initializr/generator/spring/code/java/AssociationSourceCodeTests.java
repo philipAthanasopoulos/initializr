@@ -1,0 +1,102 @@
+package io.spring.initializr.generator.spring.code.java;
+
+import io.spring.initializr.generator.buildsystem.Dependency;
+import io.spring.initializr.generator.buildsystem.maven.MavenBuildSystem;
+import io.spring.initializr.generator.language.java.JavaLanguage;
+import io.spring.initializr.generator.project.AssociationDescription;
+import io.spring.initializr.generator.project.AssociationType;
+import io.spring.initializr.generator.project.DomainClassDescription;
+import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.MutableProjectDescription;
+import io.spring.initializr.generator.spring.code.SourceCodeProjectGenerationConfiguration;
+import io.spring.initializr.generator.test.project.ProjectAssetTester;
+import io.spring.initializr.generator.test.project.ProjectStructure;
+import io.spring.initializr.generator.version.Version;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Tests that the classes written for two associated entities fit together.
+ */
+class AssociationSourceCodeTests {
+
+    private static final String SOURCES = "src/main/java/com/example/demo/";
+
+    @TempDir
+    Path directory;
+
+    @ParameterizedTest
+    @EnumSource(AssociationType.class)
+    void serviceOnlyCallsMethodsThatTheEntityHas(AssociationType type) throws Exception {
+        ProjectStructure project = generate(new AssociationDescription("OrderItem", "GiftCard", type));
+        for (String name : List.of("OrderItem", "GiftCard")) {
+            String entity = read(project, "domain/" + name + ".java");
+            Matcher calls = Pattern.compile("(?:existing" + name + "|" + name.toLowerCase() + ")\\.([gs]et\\w+)\\(")
+                    .matcher(read(project, "services/" + name + "Service.java"));
+            assertThat(calls.results().map((call) -> call.group(1)).toList()).isNotEmpty()
+                    .allSatisfy((method) -> assertThat(entity).contains(" " + method + "("));
+        }
+    }
+
+    @Test
+    void manyToManyHasOneOwner() throws Exception {
+        ProjectStructure project = generate(new AssociationDescription("Book", "Genre", AssociationType.MANY_TO_MANY));
+        assertThat(read(project, "domain/Book.java")).contains("@ManyToMany\n").contains("List<Genre> genres;");
+        assertThat(read(project, "domain/Genre.java")).contains("@ManyToMany(mappedBy = \"genres\")\n");
+    }
+
+    @Test
+    void mcpServicesAreNotContributedByDefault() {
+        ProjectStructure project = generate(new AssociationDescription("Book", "Genre", AssociationType.ONE_TO_MANY));
+        assertThat(project).doesNotContainFiles(SOURCES + "mcpServices/BookMcpService.java");
+    }
+
+    @Test
+    void mcpServicesImportWhatTheyUse() throws Exception {
+        ProjectStructure project = generate(new AssociationDescription("Book", "Genre", AssociationType.ONE_TO_MANY),
+                "spring-ai-mcp-server");
+        assertThat(read(project, "mcpServices/BookMcpService.java")).contains("import com.example.demo.domain.Book;")
+                .contains("import java.util.Optional;");
+    }
+
+    private String read(ProjectStructure project, String file) throws Exception {
+        return Files.readString(project.getProjectDirectory().resolve(SOURCES + file)).replace("\r\n", "\n");
+    }
+
+    private ProjectStructure generate(AssociationDescription association, String... dependencies) {
+        return new ProjectAssetTester().withIndentingWriterFactory()
+                .withConfiguration(SourceCodeProjectGenerationConfiguration.class, JavaProjectGenerationConfiguration.class)
+                .withDirectory(this.directory)
+                .withDescriptionCustomizer((description) -> {
+                    description.setDomainClassDescriptions(
+                            List.of(entity(association.getFirstClassName()), entity(association.getSecondClassName())));
+                    description.setAssociationDescriptions(List.of(association));
+                    description.setLanguage(new JavaLanguage());
+                    description.setPlatformVersion(Version.parse("4.0.0"));
+                    description.setBuildSystem(new MavenBuildSystem());
+                    for (String id : dependencies) {
+                        description.addDependency(id, Dependency.withCoordinates("com.example", id));
+                    }
+                })
+                .generate(new MutableProjectDescription());
+    }
+
+    private DomainClassDescription entity(String name) {
+        DomainClassDescription entity = new DomainClassDescription();
+        entity.setClassName(name);
+        entity.setFields(List.of(new FieldDescription("id", "java.lang.Long")));
+        entity.setGenerateRestController(true);
+        return entity;
+    }
+
+}

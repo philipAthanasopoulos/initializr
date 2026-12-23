@@ -195,15 +195,16 @@ public class ServiceSourceCodeContributor<T extends TypeDeclaration, C extends C
                 association.getFirstClassName().equals(domainClassDescription.getClassName()) ||
                         association.getSecondClassName().equals(domainClassDescription.getClassName())
         ).toList();
+        // The domain classes name these fields after the class name in lower case
         for (AssociationDescription association : associations) {
             switch (association.getAssotiationType()) {
                 case ONE_TO_ONE: {
                     if (domainClassDescription.getClassName().equals(association.getFirstClassName())) {
-                        getter = "get" + capitalize(association.getSecondClassName());
-                        setter = "set" + capitalize(association.getSecondClassName());
+                        getter = "get" + capitalize(association.getSecondClassName().toLowerCase());
+                        setter = "set" + capitalize(association.getSecondClassName().toLowerCase());
                     } else {
-                        getter = "get" + capitalize(association.getFirstClassName());
-                        setter = "set" + capitalize(association.getFirstClassName());
+                        getter = "get" + capitalize(association.getFirstClassName().toLowerCase());
+                        setter = "set" + capitalize(association.getFirstClassName().toLowerCase());
                     }
                     res.append("      if (")
                             .append(domainClassDescription.getClassName().toLowerCase())
@@ -215,11 +216,11 @@ public class ServiceSourceCodeContributor<T extends TypeDeclaration, C extends C
                 }
                 case ONE_TO_MANY: {
                     if (domainClassDescription.getClassName().equals(association.getFirstClassName())) {
-                        getter = "get" + plural(capitalize(association.getSecondClassName()));
-                        setter = "set" + plural(capitalize(association.getSecondClassName()));
+                        getter = "get" + capitalize(plural(association.getSecondClassName().toLowerCase()));
+                        setter = "set" + capitalize(plural(association.getSecondClassName().toLowerCase()));
                     } else {
-                        getter = "get" + capitalize(association.getFirstClassName());
-                        setter = "set" + capitalize(association.getFirstClassName());
+                        getter = "get" + capitalize(association.getFirstClassName().toLowerCase());
+                        setter = "set" + capitalize(association.getFirstClassName().toLowerCase());
                     }
                     res.append("      if (")
                             .append(domainClassDescription.getClassName().toLowerCase())
@@ -231,11 +232,11 @@ public class ServiceSourceCodeContributor<T extends TypeDeclaration, C extends C
                 }
                 case MANY_TO_ONE: {
                     if (domainClassDescription.getClassName().equals(association.getFirstClassName())) {
-                        getter = "get" + capitalize(association.getSecondClassName());
-                        setter = "set" + capitalize(association.getSecondClassName());
+                        getter = "get" + capitalize(association.getSecondClassName().toLowerCase());
+                        setter = "set" + capitalize(association.getSecondClassName().toLowerCase());
                     } else {
-                        getter = "get" + plural(capitalize(association.getFirstClassName()));
-                        setter = "set" + plural(capitalize(association.getFirstClassName()));
+                        getter = "get" + capitalize(plural(association.getFirstClassName().toLowerCase()));
+                        setter = "set" + capitalize(plural(association.getFirstClassName().toLowerCase()));
                     }
                     res.append("      if (")
                             .append(domainClassDescription.getClassName().toLowerCase())
@@ -248,11 +249,11 @@ public class ServiceSourceCodeContributor<T extends TypeDeclaration, C extends C
                 }
                 case MANY_TO_MANY: {
                     if (domainClassDescription.getClassName().equals(association.getFirstClassName())) {
-                        getter = "get" + plural(capitalize(association.getSecondClassName()));
-                        setter = "set" + plural(capitalize(association.getSecondClassName()));
+                        getter = "get" + capitalize(plural(association.getSecondClassName().toLowerCase()));
+                        setter = "set" + capitalize(plural(association.getSecondClassName().toLowerCase()));
                     } else {
-                        getter = "get" + plural(capitalize(association.getFirstClassName()));
-                        setter = "set" + plural(capitalize(association.getFirstClassName()));
+                        getter = "get" + capitalize(plural(association.getFirstClassName().toLowerCase()));
+                        setter = "set" + capitalize(plural(association.getFirstClassName().toLowerCase()));
                     }
                     res.append("      if (")
                             .append(domainClassDescription.getClassName().toLowerCase())

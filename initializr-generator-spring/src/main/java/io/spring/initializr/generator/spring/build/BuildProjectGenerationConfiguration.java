@@ -24,6 +24,7 @@ import io.spring.initializr.generator.buildsystem.gradle.GradleBuildSystem;
 import io.spring.initializr.generator.condition.ConditionalOnBuildSystem;
 import io.spring.initializr.generator.condition.ConditionalOnPackaging;
 import io.spring.initializr.generator.condition.ConditionalOnPlatformVersion;
+import io.spring.initializr.generator.condition.ConditionalOnRequestedDependency;
 import io.spring.initializr.generator.packaging.war.WarPackaging;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.project.ProjectGenerationConfiguration;
@@ -94,6 +95,22 @@ public class BuildProjectGenerationConfiguration {
 	@Bean
 	public SpringBootVersionRepositoriesBuildCustomizer repositoriesBuilderCustomizer(ProjectDescription description) {
 		return new SpringBootVersionRepositoriesBuildCustomizer(description.getPlatformVersion());
+	}
+
+	/**
+	 * Hibernate does not support SQLite itself, so the application would not start.
+	 */
+	@Bean
+	@ConditionalOnRequestedDependency("sqlite")
+	BuildCustomizer<Build> sqliteDialectBuildCustomizer() {
+		return (build) -> {
+			if (build.dependencies().has("data-jpa")) {
+				build.dependencies()
+					.add("hibernate-community-dialects",
+							Dependency.withCoordinates("org.hibernate.orm", "hibernate-community-dialects")
+								.scope(DependencyScope.RUNTIME));
+			}
+		};
 	}
 
 }

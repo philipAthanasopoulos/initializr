@@ -39,7 +39,7 @@ class GradleWrapperContributorTests {
 	private Path directory;
 
 	@ParameterizedTest(name = "Gradle {0}")
-	@ValueSource(strings = "8")
+	@ValueSource(strings = { "8", "9" })
 	void gradleWrapperSetExecutableFlagOnScripts(String gradleVersion) throws IOException {
 		Path projectDir = contribute(gradleVersion);
 		assertThat(projectDir.resolve("gradlew")).isRegularFile().isExecutable();

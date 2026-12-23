@@ -17,6 +17,7 @@
 package io.spring.initializr.generator.spring.code.java;
 
 import io.spring.initializr.generator.condition.ConditionalOnLanguage;
+import io.spring.initializr.generator.condition.ConditionalOnRequestedDependency;
 import io.spring.initializr.generator.io.IndentingWriterFactory;
 import io.spring.initializr.generator.language.java.*;
 import io.spring.initializr.generator.project.ProjectDescription;
@@ -132,6 +133,7 @@ public class JavaProjectGenerationConfiguration {
     }
 
     @Bean
+    @ConditionalOnRequestedDependency("spring-ai-mcp-server")
     McpServiceSourceCodeContributor<JavaTypeDeclaration, JavaCompilationUnit, JavaSourceCode> mcpServiceSourceCodeContributor(
             JavaSourceCodeWriter javaSourceCodeWriter) {
         McpServiceSourceCodeContributor<JavaTypeDeclaration, JavaCompilationUnit, JavaSourceCode> mcpServiceSourceCodeContributor = new McpServiceSourceCodeContributor<>(

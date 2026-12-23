@@ -142,7 +142,8 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
                         .returnGenerics(firstTypeDeclaration.getName())
                         .modifiers(PRIVATE)
                         .returning("java.util.List");
-                secondField.annotations().add(ClassName.of("jakarta.persistence.ManyToMany"));
+                // Without this, both sides would get a join table of their own
+                secondField.annotations().add(ClassName.of("jakarta.persistence.ManyToMany"), builder -> builder.set("mappedBy", plural(secondTypeDeclaration.getName().toLowerCase())));
                 secondTypeDeclaration.addFieldDeclaration(secondField);
             }
         }

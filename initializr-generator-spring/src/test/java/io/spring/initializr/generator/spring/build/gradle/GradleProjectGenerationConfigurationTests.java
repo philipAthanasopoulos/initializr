@@ -56,6 +56,8 @@ class GradleProjectGenerationConfigurationTests {
 
 	private static final String GRADLE_VERSION = "8.12.1";
 
+	private static final String GRADLE_9_VERSION = "9.9.4";
+
 	private ProjectAssetTester projectTester;
 
 	@BeforeEach
@@ -87,7 +89,8 @@ class GradleProjectGenerationConfigurationTests {
 	}
 
 	static Stream<Arguments> gradleWrapperParameters() {
-		return Stream.of(Arguments.arguments("3.3.0", GRADLE_VERSION), Arguments.arguments("3.4.0", GRADLE_VERSION));
+		return Stream.of(Arguments.arguments("3.3.0", GRADLE_VERSION), Arguments.arguments("3.4.0", GRADLE_VERSION),
+				Arguments.arguments("4.0.0", GRADLE_9_VERSION), Arguments.arguments("4.2.1", GRADLE_9_VERSION));
 	}
 
 	@ParameterizedTest(name = "Spring Boot {0}")
