@@ -107,7 +107,9 @@ initializr:
           - compatibilityRange: "[3.5.0,4.0.0)"
             version: 1.1.7
           - compatibilityRange: "[4.0.0,4.2.0-M1)"
-            version: 2.0.0-M8
+            version: 2.0.4
+          - compatibilityRange: "[4.2.0-M1,4.3.0-M1)"
+            version: 2.1.1
       spring-cloud:
         groupId: org.springframework.cloud
         artifactId: spring-cloud-dependencies
@@ -1884,7 +1886,7 @@ initializr:
             - rel: guide
               href: https://github.com/GoogleCloudPlatform/spring-cloud-gcp/tree/main/spring-cloud-gcp-samples/spring-cloud-gcp-storage-resource-sample
     - name: AI
-      compatibilityRange: "[3.5.0,4.2.0-M1)"
+      compatibilityRange: "[3.5.0,4.3.0-M1)"
       content:
         - name: Anthropic Claude
           id: spring-ai-anthropic
@@ -1990,6 +1992,7 @@ initializr:
               href: https://docs.spring.io/spring-ai/reference/api/chat/huggingface.html
         - name: MiniMax
           id: spring-ai-minimax
+          compatibilityRange: "[3.5.0,4.0.0)"
           group-id: org.springframework.ai
           artifact-id: spring-ai-starter-model-minimax
           description: Spring AI support for MiniMax AI models.

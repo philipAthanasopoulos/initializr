@@ -113,4 +113,20 @@ public class BuildProjectGenerationConfiguration {
 		};
 	}
 
+	/**
+	 * The plain starter only talks through the console. This one serves /mcp.
+	 */
+	@Bean
+	@ConditionalOnRequestedDependency("spring-ai-mcp-server")
+	BuildCustomizer<Build> mcpServerWebMvcBuildCustomizer() {
+		return (build) -> {
+			if (build.dependencies().has("web")) {
+				Dependency starter = build.dependencies().get("spring-ai-mcp-server");
+				build.dependencies()
+					.add("spring-ai-mcp-server",
+							Dependency.from(starter).artifactId("spring-ai-starter-mcp-server-webmvc"));
+			}
+		};
+	}
+
 }
