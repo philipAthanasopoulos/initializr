@@ -42,6 +42,9 @@ initializr:
   stats:
     elastic:
       uri: ${elastic-uri:}
+  cors:
+    # The sites that may call this API from a browser, separated by commas.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8081}
   env:
     boms:
       datasource-micrometer:
