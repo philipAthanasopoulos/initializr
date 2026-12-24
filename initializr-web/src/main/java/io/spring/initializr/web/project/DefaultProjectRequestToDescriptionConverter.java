@@ -16,10 +16,16 @@
 
 package io.spring.initializr.web.project;
 
+import java.nio.file.Path;
 import java.text.Normalizer;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
+
+import javax.lang.model.SourceVersion;
 
 import io.spring.initializr.generator.buildsystem.BuildSystem;
 import io.spring.initializr.generator.language.Language;
@@ -35,6 +41,7 @@ import io.spring.initializr.metadata.Type;
 import io.spring.initializr.metadata.support.MetadataBuildItemMapper;
 
 import org.springframework.util.Assert;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 /**
@@ -118,6 +125,19 @@ public class DefaultProjectRequestToDescriptionConverter
 		validateLanguage(request.getLanguage(), metadata);
 		validatePackaging(request.getPackaging(), metadata);
 		validateDependencies(request, metadata);
+		validateBaseDir(request.getBaseDir());
+		if (StringUtils.hasText(request.getApplicationName())) {
+			validateJavaName("application", request.getApplicationName());
+		}
+		validateDomainClasses(request);
+	}
+
+	// The project is written to this directory before it is archived.
+	private void validateBaseDir(String baseDir) {
+		Path root = Path.of("project").toAbsolutePath();
+		if (baseDir != null && !root.resolve(baseDir).normalize().startsWith(root)) {
+			throw new InvalidProjectRequestException("Invalid base directory '" + baseDir + "'");
+		}
 	}
 
 	private void validatePlatformVersion(ProjectRequest request, InitializrMetadata metadata) {
@@ -169,6 +189,48 @@ public class DefaultProjectRequestToDescriptionConverter
 				throw new InvalidProjectRequestException("Unknown dependency '" + dep + "' check project metadata");
 			}
 		});
+	}
+
+	private void validateDomainClasses(ProjectRequest request) {
+		Set<String> classNames = new HashSet<>();
+		request.getDomainClassDescriptions().forEach((domainClass) -> {
+			String className = domainClass.getClassName();
+			validateJavaName("entity", className);
+			if (!classNames.add(className)) {
+				throw new InvalidProjectRequestException("There is more than one entity '" + className + "'");
+			}
+			if (CollectionUtils.isEmpty(domainClass.getFields())) {
+				throw new InvalidProjectRequestException("Entity '" + className + "' has no fields");
+			}
+			domainClass.getFields().forEach((field) -> {
+				validateJavaName("field", field.getFieldName());
+				if (!StringUtils.hasText(field.getClassType())) {
+					throw new InvalidProjectRequestException(
+							"Field '" + field.getFieldName() + "' of entity '" + className + "' has no type");
+				}
+			});
+		});
+		request.getAssociationDescriptions().forEach((association) -> {
+			for (String className : Arrays.asList(association.getFirstClassName(), association.getSecondClassName())) {
+				if (!classNames.contains(className)) {
+					throw new InvalidProjectRequestException("Unknown entity '" + className + "' in a relationship");
+				}
+			}
+			if (association.getAssociationType() == null) {
+				throw new InvalidProjectRequestException("The relationship between '" + association.getFirstClassName()
+						+ "' and '" + association.getSecondClassName() + "' has no type");
+			}
+		});
+	}
+
+	// The names also become file names.
+	private void validateJavaName(String kind, String name) {
+		if (!StringUtils.hasText(name)) {
+			throw new InvalidProjectRequestException("Every " + kind + " needs a name");
+		}
+		if (!SourceVersion.isIdentifier(name) || SourceVersion.isKeyword(name)) {
+			throw new InvalidProjectRequestException("Invalid " + kind + " name '" + name + "'");
+		}
 	}
 
 	private void validateDependencyRange(Version platformVersion, List<Dependency> resolvedDependencies) {

@@ -16,9 +16,15 @@
 
 package io.spring.initializr.web.project;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import io.spring.initializr.generator.buildsystem.gradle.GradleBuildSystem;
+import io.spring.initializr.generator.project.AssociationDescription;
+import io.spring.initializr.generator.project.AssociationType;
+import io.spring.initializr.generator.project.DomainClassDescription;
+import io.spring.initializr.generator.project.FieldDescription;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.test.InitializrMetadataTestBuilder;
 import io.spring.initializr.generator.version.Version;
@@ -275,6 +281,65 @@ class DefaultProjectRequestToDescriptionConverterTests {
 		ProjectDescription description = this.converter.convert(request, this.metadata);
 		assertThat(description.getLanguage().id()).isEqualTo("java");
 		assertThat(description.getLanguage().jvmVersion()).isEqualTo("1.8");
+	}
+
+	@Test
+	void convertWhenEntityIsInvalidShouldThrowException() {
+		assertInvalid("Every entity needs a name", entity("", "id"));
+		assertInvalid("Invalid entity name '../../Book'", entity("../../Book", "id"));
+		assertInvalid("Invalid entity name 'class'", entity("class", "id"));
+		assertInvalid("There is more than one entity 'Book'", entity("Book", "id"), entity("Book", "id"));
+		assertInvalid("Entity 'Book' has no fields", entity("Book"));
+		assertInvalid("Every field needs a name", entity("Book", "id", null));
+		assertInvalid("Invalid field name 'first name'", entity("Book", "id", "first name"));
+		DomainClassDescription untyped = entity("Book", "id");
+		untyped.getFields().get(0).setClassType(null);
+		assertInvalid("Field 'id' of entity 'Book' has no type", untyped);
+	}
+
+	@Test
+	void convertWhenAssociationIsInvalidShouldThrowException() {
+		ProjectRequest request = createProjectRequest();
+		request.setDomainClassDescriptions(List.of(entity("Author", "id"), entity("Book", "id")));
+		request.setAssociationDescriptions(
+				List.of(new AssociationDescription("Author", "Gone", AssociationType.ONE_TO_MANY)));
+		assertInvalid("Unknown entity 'Gone' in a relationship", request);
+		request.setAssociationDescriptions(List.of(new AssociationDescription("Author", "Book", null)));
+		assertInvalid("The relationship between 'Author' and 'Book' has no type", request);
+	}
+
+	@Test
+	void convertWhenPathLeavesTheProjectShouldThrowException() {
+		for (String baseDir : List.of("../other", "a/../../other", "/other")) {
+			ProjectRequest request = createProjectRequest();
+			request.setBaseDir(baseDir);
+			assertInvalid("Invalid base directory '" + baseDir + "'", request);
+		}
+		ProjectRequest nested = createProjectRequest();
+		nested.setBaseDir("parent/demo");
+		assertThat(this.converter.convert(nested, this.metadata).getBaseDirectory()).isEqualTo("parent/demo");
+		ProjectRequest request = createProjectRequest();
+		request.setApplicationName("../DemoApplication");
+		assertInvalid("Invalid application name '../DemoApplication'", request);
+	}
+
+	private void assertInvalid(String message, DomainClassDescription... entities) {
+		ProjectRequest request = createProjectRequest();
+		request.setDomainClassDescriptions(List.of(entities));
+		assertInvalid(message, request);
+	}
+
+	private void assertInvalid(String message, ProjectRequest request) {
+		assertThatExceptionOfType(InvalidProjectRequestException.class)
+			.isThrownBy(() -> this.converter.convert(request, this.metadata))
+			.withMessage(message);
+	}
+
+	private DomainClassDescription entity(String className, String... fieldNames) {
+		List<FieldDescription> fields = Arrays.stream(fieldNames)
+			.map((name) -> new FieldDescription(name, "java.lang.Long"))
+			.toList();
+		return new DomainClassDescription(className, fields, false, false, false);
 	}
 
 	private ProjectRequest createProjectRequest() {
