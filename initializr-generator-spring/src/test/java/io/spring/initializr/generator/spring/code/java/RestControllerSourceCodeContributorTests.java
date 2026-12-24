@@ -110,4 +110,19 @@ public class RestControllerSourceCodeContributorTests {
                         "}"
                 );
     }
+
+    @Test
+    void controllersCallTheServiceByItsPluralName() {
+        DomainClassDescription category = new DomainClassDescription("Category",
+                List.of(new FieldDescription("id", "java.lang.Long")), true, true, false);
+        ProjectStructure project = this.projectTester
+                .withDescriptionCustomizer((description) -> description.setDomainClassDescriptions(List.of(category)))
+                .generate(new MutableProjectDescription());
+        String sources = "src/main/java/com/example/demo/";
+        assertThat(project).textFile(sources + "services/CategoryService.java").contains("getAllCategories()");
+        assertThat(project).textFile(sources + "controllers/api/CategoryController.java")
+                .contains("return categoryService.getAllCategories();");
+        assertThat(project).textFile(sources + "controllers/web/CategoryWebController.java")
+                .contains("categoryService.getAllCategories()");
+    }
 }

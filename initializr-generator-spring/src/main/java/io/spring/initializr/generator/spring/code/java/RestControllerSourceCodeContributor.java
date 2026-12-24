@@ -86,7 +86,7 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
     }
 
     private void addFindAllMethod(String domainClassName, JavaTypeDeclaration restControllerTypeDeclaration) {
-        CodeBlock code = CodeBlock.ofStatement("return $LService.getAll$Ls()", domainClassName.toLowerCase(), domainClassName);
+        CodeBlock code = CodeBlock.ofStatement("return $LService.getAll$L()", domainClassName.toLowerCase(), plural(domainClassName));
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("getAll" + plural(domainClassName))
                 .modifiers(PUBLIC)

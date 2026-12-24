@@ -87,7 +87,7 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
     }
 
     private void addFindAllMethod(String domainClassName, JavaTypeDeclaration mcpServiceTypeDeclaration) {
-        CodeBlock code = CodeBlock.ofStatement("return $LService.getAll$Ls().toString()", domainClassName.toLowerCase(), domainClassName);
+        CodeBlock code = CodeBlock.ofStatement("return $LService.getAll$L().toString()", domainClassName.toLowerCase(), plural(domainClassName));
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("getAll" + plural(domainClassName))
                 .modifiers(PUBLIC)

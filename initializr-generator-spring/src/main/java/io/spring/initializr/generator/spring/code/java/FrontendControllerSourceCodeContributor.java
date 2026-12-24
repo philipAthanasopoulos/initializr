@@ -123,7 +123,7 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
 
     private void addListMethod(JavaTypeDeclaration controllerTypeDeclaration, JavaFieldDeclaration serviceFieldDeclaration, String domainClassName) {
         CodeBlock code = CodeBlock.builder()
-                .addStatement("model.addAttribute($S, $L.getAll$Ls())", plural(domainClassName.toLowerCase()), serviceFieldDeclaration.getName(), domainClassName)
+                .addStatement("model.addAttribute($S, $L.getAll$L())", plural(domainClassName.toLowerCase()), serviceFieldDeclaration.getName(), plural(domainClassName))
                 .addStatement("return $S", domainClassName.toLowerCase() + "/list")
                 .build();
 
