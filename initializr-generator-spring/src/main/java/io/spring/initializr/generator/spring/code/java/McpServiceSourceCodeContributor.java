@@ -2,7 +2,6 @@ package io.spring.initializr.generator.spring.code.java;
 
 import io.spring.initializr.generator.language.*;
 import io.spring.initializr.generator.language.java.JavaCompilationUnit;
-import io.spring.initializr.generator.language.java.JavaFieldDeclaration;
 import io.spring.initializr.generator.language.java.JavaMethodDeclaration;
 import io.spring.initializr.generator.language.java.JavaTypeDeclaration;
 import io.spring.initializr.generator.project.DomainClassDescription;
@@ -25,7 +24,7 @@ import static java.lang.reflect.Modifier.*;
 import static org.atteo.evo.inflector.English.plural;
 
 /**
- * Writes the tools that let an assistant work with the entities, on top of their services.
+ * Writes the tools that let an assistant work with the entities.
  */
 public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extends CompilationUnit<T>, S extends SourceCode<T, C>> implements ProjectContributor {
     private final List<DomainClassDescription> domainClassDescriptions;
@@ -51,35 +50,38 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
 
         for (DomainClassDescription domainClassDescription : domainClassDescriptions) {
             Set<McpOperation> operations = domainClassDescription.getMcpOperations();
-            // Only an entity with a controller has the service that the tools call
+            // Only an entity with a controller has the code that the tools use
             if (operations.isEmpty() || !domainClassDescription.hasController()) {
                 continue;
             }
             String className = domainClassDescription.getClassName();
             JavaCompilationUnit mcpServiceCompilationUnit = (JavaCompilationUnit) sourceCode.
-                    createCompilationUnit(this.description.getPackageName() + ".mcpServices", className + "McpService");
+                    createCompilationUnit(Layer.MCP_SERVICE.packageOf(this.description, className), className + "McpService");
             JavaTypeDeclaration mcpServiceTypeDeclaration = mcpServiceCompilationUnit.createTypeDeclaration(className + "McpService");
             mcpServiceTypeDeclaration.modifiers(PUBLIC);
             mcpServiceTypeDeclaration.annotations().add(ClassName.of("org.springframework.stereotype.Component"));
 
-            addService(className, mcpServiceTypeDeclaration);
+            boolean saves = operations.contains(McpOperation.CREATE) || operations.contains(McpOperation.UPDATE);
+            EntityAccess access = EntityAccess.of(this.description, domainClassDescription);
+            access.addFields(mcpServiceTypeDeclaration, saves);
             if (operations.contains(McpOperation.GET_ALL)) {
-                addFindAllMethod(className, mcpServiceTypeDeclaration);
+                addFindAllMethod(className, access, mcpServiceTypeDeclaration);
             }
             if (operations.contains(McpOperation.GET_BY_ID)) {
-                addGetEntityByIdMethod(domainClassDescription, mcpServiceTypeDeclaration);
+                addGetEntityByIdMethod(domainClassDescription, access, mcpServiceTypeDeclaration);
             }
             if (operations.contains(McpOperation.CREATE)) {
-                addCreateEntityMethod(domainClassDescription, mcpServiceTypeDeclaration);
+                addCreateEntityMethod(domainClassDescription, access, mcpServiceTypeDeclaration);
             }
             if (operations.contains(McpOperation.UPDATE)) {
-                addUpdateEntityMethod(domainClassDescription, mcpServiceTypeDeclaration);
+                addUpdateEntityMethod(domainClassDescription, access, mcpServiceTypeDeclaration);
             }
             if (operations.contains(McpOperation.DELETE)) {
-                addDeleteEntityByIdMethod(domainClassDescription, mcpServiceTypeDeclaration);
+                addDeleteEntityByIdMethod(domainClassDescription, access, mcpServiceTypeDeclaration);
             }
-            if (operations.contains(McpOperation.CREATE) || operations.contains(McpOperation.UPDATE)) {
+            if (saves) {
                 addToEntityMethod(domainClassDescription, mcpServiceTypeDeclaration);
+                access.addHelpers(mcpServiceTypeDeclaration);
             }
         }
 
@@ -88,102 +90,94 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
                 sourceCode);
     }
 
-    private void addService(String className, JavaTypeDeclaration type) {
-        String name = className.toLowerCase() + "Service";
-        String serviceType = this.description.getPackageName() + ".services." + className + "Service";
-        type.addFieldDeclaration(JavaFieldDeclaration.field(name).modifiers(PRIVATE | FINAL).returning(serviceType));
-        type.addMethodDeclaration(JavaMethodDeclaration.method("")
-                .modifiers(PUBLIC)
-                .returning(type.getName())
-                .parameters(Parameter.of(name, serviceType))
-                .body(CodeBlock.ofStatement("this.$L = $L", name, name)));
-    }
-
-    private void addFindAllMethod(String className, JavaTypeDeclaration type) {
-        addTool(type, "get-" + separate(plural(className), "-"), "Returns all " + separate(plural(className), " "), true, false,
+    private void addFindAllMethod(String className, EntityAccess access, JavaTypeDeclaration type) {
+        addTool(type, "get-" + separate(plural(className), "-"), "Returns all " + separate(plural(className), " "), true, false, access,
                 JavaMethodDeclaration.method("getAll" + plural(className))
                         .modifiers(PUBLIC)
                         .returning("java.util.List")
                         .returnGenerics(getDomainClass(className))
-                        .body(CodeBlock.ofStatement("return $LService.getAll$L()", className.toLowerCase(), plural(className))));
+                        .body(CodeBlock.ofStatement("return $L", access.findAll())));
     }
 
-    private void addGetEntityByIdMethod(DomainClassDescription entity, JavaTypeDeclaration type) {
+    private void addGetEntityByIdMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
         String className = entity.getClassName();
-        addTool(type, "get-" + separate(className, "-") + "-by-id", "Returns the " + words(className) + " with this " + words(keyOf(entity)), true, false,
+        addTool(type, "get-" + separate(className, "-") + "-by-id", "Returns the " + words(className) + " with this " + words(keyOf(entity)), true, false, access,
                 JavaMethodDeclaration.method("get" + className + "ById")
                         .modifiers(PUBLIC)
                         .returning(getDomainClass(className))
                         .parameters(keyParameter(entity, "The " + words(keyOf(entity)) + " of the " + words(entity.getClassName())))
-                        .body(CodeBlock.ofStatement("return $LService.get$LById($L)", className.toLowerCase(), className, keyOf(entity))));
+                        .body(CodeBlock.ofStatement("return $L", access.find(keyOf(entity)))));
     }
 
-    private void addCreateEntityMethod(DomainClassDescription entity, JavaTypeDeclaration type) {
+    private void addCreateEntityMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
         String className = entity.getClassName();
         List<Parameter> parameters = new ArrayList<>();
-        CodeBlock code;
-        if (entity.isPrimaryKeyGenerated()) {
-            code = CodeBlock.ofStatement("return $LService.save$L($L)", className.toLowerCase(), className, toEntityCall(entity));
+        String record = "new" + className;
+        CodeBlock.Builder code = CodeBlock.builder();
+        if (entity.isPrimaryKeyGenerated() && EntityAccess.hasServices(this.description)) {
+            record = toEntityCall(entity);
         } else {
+            code.addStatement("$T $L = $L", ClassName.of(getDomainClass(className)), record, toEntityCall(entity));
+        }
+        if (!entity.isPrimaryKeyGenerated()) {
             String key = keyOf(entity);
             parameters.add(keyParameter(entity, "The " + words(key) + " of the new " + words(className)));
-            code = CodeBlock.builder()
-                    .addStatement("$T new$L = $L", ClassName.of(getDomainClass(className)), className, toEntityCall(entity))
-                    .addStatement("new$L.set$L($L)", className, StringUtils.capitalize(key), key)
-                    .addStatement("return $LService.save$L(new$L)", className.toLowerCase(), className, className)
-                    .build();
+            code.addStatement("$L.set$L($L)", record, StringUtils.capitalize(key), key);
         }
+        code.add(access.save(record, "return "));
         parameters.addAll(valueParameters(entity, true));
-        addTool(type, "create-" + separate(className, "-"), "Creates a new " + words(className) + " and returns it", false, false,
+        addTool(type, "create-" + separate(className, "-"), "Creates a new " + words(className) + " and returns it", false, false, access,
                 JavaMethodDeclaration.method("create" + className)
                         .modifiers(PUBLIC)
                         .returning(getDomainClass(className))
                         .parameters(parameters.toArray(Parameter[]::new))
-                        .body(code));
+                        .body(code.build()));
     }
 
-    private void addUpdateEntityMethod(DomainClassDescription entity, JavaTypeDeclaration type) {
+    private void addUpdateEntityMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
         String className = entity.getClassName();
         List<Parameter> parameters = new ArrayList<>(List.of(keyParameter(entity, "The " + words(keyOf(entity)) + " of the " + words(entity.getClassName()))));
         parameters.addAll(valueParameters(entity, true));
-        CodeBlock code;
-        if (this.description.getLocking() == LockingType.OPTIMISTIC) {
+        String record = "changed" + className;
+        CodeBlock.Builder code = CodeBlock.builder();
+        boolean versioned = this.description.getLocking() == LockingType.OPTIMISTIC;
+        if (!versioned && EntityAccess.hasServices(this.description)) {
+            record = toEntityCall(entity);
+        } else {
+            code.addStatement("$T $L = $L", ClassName.of(getDomainClass(className)), record, toEntityCall(entity));
+        }
+        if (versioned) {
             parameters.add(parameter("version", "java.lang.Long", List.of(),
                     "The version of the " + words(className) + " when it was read. If it has changed since, nothing is updated", false));
-            code = CodeBlock.builder()
-                    .addStatement("$T changed$L = $L", ClassName.of(getDomainClass(className)), className, toEntityCall(entity))
-                    .addStatement("changed$L.setVersion(version)", className)
-                    .addStatement("return $LService.update$L(changed$L, $L)", className.toLowerCase(), className, className, keyOf(entity))
-                    .build();
-        } else {
-            code = CodeBlock.ofStatement("return $LService.update$L($L, $L)", className.toLowerCase(), className, toEntityCall(entity), keyOf(entity));
+            code.addStatement("$L.setVersion(version)", record);
         }
-        addTool(type, "update-" + separate(className, "-"), "Changes a " + words(className) + " and returns it. What is left out stays the same", false, true,
+        code.add(access.update(record, keyOf(entity), "return "));
+        addTool(type, "update-" + separate(className, "-"), "Changes a " + words(className) + " and returns it. What is left out stays the same", false, true, access,
                 JavaMethodDeclaration.method("update" + className)
                         .modifiers(PUBLIC)
                         .returning(getDomainClass(className))
                         .parameters(parameters.toArray(Parameter[]::new))
-                        .body(code));
+                        .body(code.build()));
     }
 
-    private void addDeleteEntityByIdMethod(DomainClassDescription entity, JavaTypeDeclaration type) {
+    private void addDeleteEntityByIdMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
         String className = entity.getClassName();
-        addTool(type, "delete-" + separate(className, "-") + "-by-id", "Deletes the " + words(className) + " with this " + words(keyOf(entity)), false, true,
+        addTool(type, "delete-" + separate(className, "-") + "-by-id", "Deletes the " + words(className) + " with this " + words(keyOf(entity)), false, true, access,
                 JavaMethodDeclaration.method("delete" + className + "ById")
                         .modifiers(PUBLIC)
                         .returning("String")
                         .parameters(keyParameter(entity, "The " + words(keyOf(entity)) + " of the " + words(entity.getClassName())))
                         // Getting it first fails for an id that does not exist
                         .body(CodeBlock.builder()
-                                .addStatement("$LService.get$LById($L)", className.toLowerCase(), className, keyOf(entity))
-                                .addStatement("$LService.delete$LById($L)", className.toLowerCase(), className, keyOf(entity))
+                                .addStatement(access.find(keyOf(entity)))
+                                .add(access.delete(keyOf(entity)))
                                 .addStatement("return $S", className + " deleted")
                                 .build()));
     }
 
     /**
      * Adds a method that makes an entity of the parameters that create and update share. For linked entities it only
-     * sets the key, the service looks up the rest.
+     * sets the key, the rest is looked up when it is saved.
      */
     private void addToEntityMethod(DomainClassDescription entity, JavaTypeDeclaration type) {
         String className = entity.getClassName();
@@ -264,7 +258,7 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
     /**
      * Adds a tool. The hints tell the assistant what it can use freely, and what it had better ask about.
      */
-    private void addTool(JavaTypeDeclaration type, String name, String text, boolean readOnly, boolean destructive, JavaMethodDeclaration method) {
+    private void addTool(JavaTypeDeclaration type, String name, String text, boolean readOnly, boolean destructive, EntityAccess access, JavaMethodDeclaration method) {
         method.annotations().add(ClassName.of(this.annotations + "McpTool"), annotation -> annotation
                 .set("name", name)
                 .set("description", text)
@@ -273,6 +267,7 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
                         .set("destructiveHint", destructive)
                         .set("openWorldHint", false)
                         .build()));
+        access.addTransaction(method, readOnly);
         type.addMethodDeclaration(method);
     }
 
@@ -295,7 +290,7 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
     }
 
     private String getDomainClass(String className) {
-        return this.description.getPackageName() + ".domain." + className;
+        return Layer.DOMAIN.typeOf(this.description, className);
     }
 
     private static String words(String name) {

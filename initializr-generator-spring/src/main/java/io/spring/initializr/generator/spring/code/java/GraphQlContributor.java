@@ -175,10 +175,11 @@ class GraphQlContributor implements ProjectContributor {
     public void contribute(Path projectRoot) throws IOException {
         SourceStructure source = this.description.getBuildSystem().getMainSource(projectRoot, this.description.getLanguage());
         Files.writeString(source.createResourceFile("graphql", "schema.graphqls"), this.schema.toString());
-        String controllers = this.description.getPackageName() + ".controllers.graphql";
-        Files.writeString(source.createSourceFile(controllers, "GraphQlErrors"), ERRORS.formatted(controllers));
+        String config = this.description.getPackageName() + ".config";
+        // It is for the controllers of all entities, so it does not belong to one of them
+        String errors = Layer.isByEntity(this.description) ? config : this.description.getPackageName() + ".controllers.graphql";
+        Files.writeString(source.createSourceFile(errors, "GraphQlErrors"), ERRORS.formatted(errors));
         if (!this.schema.getScalars().isEmpty()) {
-            String config = this.description.getPackageName() + ".config";
             Files.writeString(source.createSourceFile(config, "GraphQlScalars"), writeScalars(config));
         }
 

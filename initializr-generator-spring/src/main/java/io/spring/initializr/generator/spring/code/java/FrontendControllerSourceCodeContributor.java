@@ -2,7 +2,6 @@ package io.spring.initializr.generator.spring.code.java;
 
 import io.spring.initializr.generator.language.*;
 import io.spring.initializr.generator.language.java.JavaCompilationUnit;
-import io.spring.initializr.generator.language.java.JavaFieldDeclaration;
 import io.spring.initializr.generator.language.java.JavaMethodDeclaration;
 import io.spring.initializr.generator.language.java.JavaTypeDeclaration;
 import io.spring.initializr.generator.project.DomainClassDescription;
@@ -51,31 +50,30 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
         String domainClassName = domainClassDescription.getClassName();
 
         JavaCompilationUnit controllerCompilationUnit = (JavaCompilationUnit) sourceCode
-                .createCompilationUnit(this.description.getPackageName() + ".controllers.web", domainClassDescription.getClassName() + "WebController");
+                .createCompilationUnit(Layer.WEB_CONTROLLER.packageOf(this.description, domainClassName), domainClassDescription.getClassName() + "WebController");
         JavaTypeDeclaration controllerTypeDeclaration = controllerCompilationUnit.createTypeDeclaration(domainClassDescription.getClassName() + "WebController");
         controllerTypeDeclaration.modifiers(PUBLIC);
         controllerTypeDeclaration.annotations().add(ClassName.of("org.springframework.stereotype.Controller"));
         controllerTypeDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.RequestMapping"),
                 (annotation) -> annotation.add("value", "/" + plural(domainClassName.toLowerCase())));
-        String domainClassServiceName = domainClassName.toLowerCase() + "Service";
 
-        JavaFieldDeclaration serviceFieldDeclaration = addEntityServiceField(domainClassServiceName, domainClassName, controllerTypeDeclaration);
-
-        addAutowiredConstructor(controllerTypeDeclaration, serviceFieldDeclaration, domainClassServiceName);
-        addListMethod(controllerTypeDeclaration, serviceFieldDeclaration, domainClassName);
+        EntityAccess access = EntityAccess.of(this.description, domainClassDescription);
+        access.addFields(controllerTypeDeclaration, true);
+        addListMethod(controllerTypeDeclaration, access, domainClassName);
         addAddMethod(controllerTypeDeclaration, domainClassName);
-        addCreateMethod(controllerTypeDeclaration, serviceFieldDeclaration, domainClassDescription);
-        addViewMethod(controllerTypeDeclaration, serviceFieldDeclaration, domainClassDescription);
-        addEditMethod(controllerTypeDeclaration, serviceFieldDeclaration, domainClassDescription);
-        addEditSubmitMethod(controllerTypeDeclaration, serviceFieldDeclaration, domainClassDescription);
-        addDeleteMethod(controllerTypeDeclaration, serviceFieldDeclaration, domainClassDescription);
+        addCreateMethod(controllerTypeDeclaration, access, domainClassDescription);
+        addViewMethod(controllerTypeDeclaration, access, domainClassDescription);
+        addEditMethod(controllerTypeDeclaration, access, domainClassDescription);
+        addEditSubmitMethod(controllerTypeDeclaration, access, domainClassDescription);
+        addDeleteMethod(controllerTypeDeclaration, access, domainClassDescription);
+        access.addHelpers(controllerTypeDeclaration);
     }
 
-    private void addCreateMethod(JavaTypeDeclaration controllerTypeDeclaration, JavaFieldDeclaration serviceFieldDeclaration, DomainClassDescription domainClassDescription) {
+    private void addCreateMethod(JavaTypeDeclaration controllerTypeDeclaration, EntityAccess access, DomainClassDescription domainClassDescription) {
         String domainClassName = domainClassDescription.getClassName();
 
         CodeBlock code = CodeBlock.builder()
-                .addStatement("$L.save$L($L)", serviceFieldDeclaration.getName(), domainClassName, domainClassName.toLowerCase())
+                .add(access.save(domainClassName.toLowerCase(), ""))
                 .addStatement("return $S", "redirect:/" + plural(domainClassName.toLowerCase()))
                 .build();
         JavaMethodDeclaration createMethod = JavaMethodDeclaration
@@ -83,7 +81,7 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
                 .modifiers(PUBLIC)
                 .parameters(
                         Parameter.builder(domainClassName.toLowerCase())
-                                .type(this.description.getPackageName() + ".domain." + domainClassName)
+                                .type(Layer.DOMAIN.typeOf(this.description, domainClassName))
                                 .annotate(ClassName.of("org.springframework.web.bind.annotation.ModelAttribute"),
                                         (annotation) -> annotation.add("value", domainClassName.toLowerCase()))
                                 .build()
@@ -94,6 +92,7 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
 
         createMethod.annotations().add(ClassName.of("org.springframework.web.bind.annotation.PostMapping"),
                 (annotation) -> annotation.add("value", "/add"));
+        access.addTransaction(createMethod, false);
         controllerTypeDeclaration.addMethodDeclaration(createMethod);
 
     }
@@ -108,7 +107,7 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
                 .modifiers(PUBLIC)
                 .parameters(
                         Parameter.builder(domainClassName.toLowerCase())
-                                .type(this.description.getPackageName() + ".domain." + domainClassName)
+                                .type(Layer.DOMAIN.typeOf(this.description, domainClassName))
                                 .annotate(ClassName.of("org.springframework.web.bind.annotation.ModelAttribute"),
                                         (annotation) -> annotation.add("value", domainClassName.toLowerCase()))
                                 .build()
@@ -121,9 +120,9 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
         controllerTypeDeclaration.addMethodDeclaration(listMethod);
     }
 
-    private void addListMethod(JavaTypeDeclaration controllerTypeDeclaration, JavaFieldDeclaration serviceFieldDeclaration, String domainClassName) {
+    private void addListMethod(JavaTypeDeclaration controllerTypeDeclaration, EntityAccess access, String domainClassName) {
         CodeBlock code = CodeBlock.builder()
-                .addStatement("model.addAttribute($S, $L.getAll$L())", plural(domainClassName.toLowerCase()), serviceFieldDeclaration.getName(), plural(domainClassName))
+                .addStatement("model.addAttribute($S, $L)", plural(domainClassName.toLowerCase()), access.findAll())
                 .addStatement("return $S", domainClassName.toLowerCase() + "/list")
                 .build();
 
@@ -137,14 +136,15 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
                 .body(code);
 
         listMethod.annotations().add(ClassName.of("org.springframework.web.bind.annotation.GetMapping"));
+        access.addTransaction(listMethod, true);
         controllerTypeDeclaration.addMethodDeclaration(listMethod);
     }
 
-    private void addEditMethod(JavaTypeDeclaration controllerTypeDeclaration, JavaFieldDeclaration serviceFieldDeclaration, DomainClassDescription domainClassDescription) {
+    private void addEditMethod(JavaTypeDeclaration controllerTypeDeclaration, EntityAccess access, DomainClassDescription domainClassDescription) {
         String domainClassName = domainClassDescription.getClassName();
 
         CodeBlock code = CodeBlock.builder()
-                .addStatement("model.addAttribute($S, $L.get$LById(id))", domainClassName.toLowerCase(), serviceFieldDeclaration.getName(), domainClassName)
+                .addStatement("model.addAttribute($S, $L)", domainClassName.toLowerCase(), access.find("id"))
                 .addStatement("return $S", domainClassName.toLowerCase() + "/edit")
                 .build();
 
@@ -164,14 +164,15 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
 
         listMethod.annotations().add(ClassName.of("org.springframework.web.bind.annotation.GetMapping"),
                 (annotation) -> annotation.add("value", "/edit/{id}"));
+        access.addTransaction(listMethod, true);
         controllerTypeDeclaration.addMethodDeclaration(listMethod);
     }
 
-    private void addEditSubmitMethod(JavaTypeDeclaration controllerTypeDeclaration, JavaFieldDeclaration serviceFieldDeclaration, DomainClassDescription domainClassDescription) {
+    private void addEditSubmitMethod(JavaTypeDeclaration controllerTypeDeclaration, EntityAccess access, DomainClassDescription domainClassDescription) {
         String domainClassName = domainClassDescription.getClassName();
 
         CodeBlock code = CodeBlock.builder()
-                .addStatement("$L.update$L($L, id)", serviceFieldDeclaration.getName(), domainClassName, domainClassName.toLowerCase())
+                .add(access.update(domainClassName.toLowerCase(), "id", ""))
                 .addStatement("return $S", "redirect:/" + plural(domainClassName.toLowerCase()))
                 .build();
         JavaMethodDeclaration createMethod = JavaMethodDeclaration
@@ -179,7 +180,7 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
                 .modifiers(PUBLIC)
                 .parameters(
                         Parameter.builder(domainClassName.toLowerCase())
-                                .type(this.description.getPackageName() + ".domain." + domainClassName)
+                                .type(Layer.DOMAIN.typeOf(this.description, domainClassName))
                                 .annotate(ClassName.of("org.springframework.web.bind.annotation.ModelAttribute"),
                                         (annotation) -> annotation.add("value", domainClassName.toLowerCase()))
                                 .build(),
@@ -194,16 +195,17 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
 
         createMethod.annotations().add(ClassName.of("org.springframework.web.bind.annotation.PostMapping"),
                 (annotation) -> annotation.add("value", "/edit/{id}"));
+        access.addTransaction(createMethod, false);
         controllerTypeDeclaration.addMethodDeclaration(createMethod);
 
     }
 
 
-    private void addViewMethod(JavaTypeDeclaration controllerTypeDeclaration, JavaFieldDeclaration serviceFieldDeclaration, DomainClassDescription domainClassDescription) {
+    private void addViewMethod(JavaTypeDeclaration controllerTypeDeclaration, EntityAccess access, DomainClassDescription domainClassDescription) {
         String domainClassName = domainClassDescription.getClassName();
 
         CodeBlock code = CodeBlock.builder()
-                .addStatement("model.addAttribute($S, $L.get$LById(id))", domainClassName.toLowerCase(), serviceFieldDeclaration.getName(), domainClassName)
+                .addStatement("model.addAttribute($S, $L)", domainClassName.toLowerCase(), access.find("id"))
                 .addStatement("return $S", domainClassName.toLowerCase() + "/view")
                 .build();
 
@@ -223,14 +225,15 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
 
         listMethod.annotations().add(ClassName.of("org.springframework.web.bind.annotation.GetMapping"),
                 (annotation) -> annotation.add("value", "/{id}"));
+        access.addTransaction(listMethod, true);
         controllerTypeDeclaration.addMethodDeclaration(listMethod);
     }
 
-    private void addDeleteMethod(JavaTypeDeclaration controllerTypeDeclaration, JavaFieldDeclaration serviceFieldDeclaration, DomainClassDescription domainClassDescription) {
+    private void addDeleteMethod(JavaTypeDeclaration controllerTypeDeclaration, EntityAccess access, DomainClassDescription domainClassDescription) {
         String domainClassName = domainClassDescription.getClassName();
 
         CodeBlock code = CodeBlock.builder()
-                .addStatement("$L.delete$LById(id)", serviceFieldDeclaration.getName(), domainClassName)
+                .add(access.delete("id"))
                 .addStatement("return $S", "redirect:/" + plural(domainClassName.toLowerCase()))
                 .build();
 
@@ -249,32 +252,9 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
 
         listMethod.annotations().add(ClassName.of("org.springframework.web.bind.annotation.PostMapping"),
                 (annotation) -> annotation.add("value", "/delete/{id}"));
+        access.addTransaction(listMethod, false);
         controllerTypeDeclaration.addMethodDeclaration(listMethod);
     }
-
-    private void addAutowiredConstructor(JavaTypeDeclaration restControllerTypeDeclaration, JavaFieldDeclaration serviceFieldDeclaration, String domainClassServiceName) {
-        CodeBlock code = CodeBlock.builder()
-                .addStatement("this.$L = $L", domainClassServiceName, serviceFieldDeclaration.getName())
-                .build();
-        JavaMethodDeclaration autowiredConstructorDeclaration = JavaMethodDeclaration
-                .method("")
-                .modifiers(PUBLIC)
-                .returning(restControllerTypeDeclaration.getName())
-                .parameters(Parameter.of(serviceFieldDeclaration.getName(), serviceFieldDeclaration.getReturnType()))
-                .body(code);
-
-        restControllerTypeDeclaration.addMethodDeclaration(autowiredConstructorDeclaration);
-    }
-
-    private JavaFieldDeclaration addEntityServiceField(String domainClassServiceName, String domainClassName, JavaTypeDeclaration restControllerTypeDeclaration) {
-        JavaFieldDeclaration serviceFieldDeclaration = JavaFieldDeclaration
-                .field(domainClassServiceName)
-                .modifiers(PRIVATE | FINAL)
-                .returning(this.description.getPackageName() + ".services." + domainClassName + "Service");
-        restControllerTypeDeclaration.addFieldDeclaration(serviceFieldDeclaration);
-        return serviceFieldDeclaration;
-    }
-
 
     @Override
     public int getOrder() {

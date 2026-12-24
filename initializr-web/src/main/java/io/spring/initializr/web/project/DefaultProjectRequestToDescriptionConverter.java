@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -37,6 +38,7 @@ import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.FieldDescription;
 import io.spring.initializr.generator.project.GraphQlType;
 import io.spring.initializr.generator.project.LockingType;
+import io.spring.initializr.generator.project.PackageStructure;
 import io.spring.initializr.generator.project.MutableProjectDescription;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.version.Version;
@@ -115,6 +117,8 @@ public class DefaultProjectRequestToDescriptionConverter
 		description.setTransactional(request.isTransactional());
 		description.setLocking(request.getLocking());
 		description.setCloud(request.getCloud());
+		description.setPackageStructure(request.getPackageStructure());
+		description.setArchitecture(request.getArchitecture());
 		resolvedDependencies.forEach((dependency) -> description.addDependency(dependency.getId(),
 				MetadataBuildItemMapper.toDependency(dependency)));
 	}
@@ -219,6 +223,12 @@ public class DefaultProjectRequestToDescriptionConverter
 		request.getDomainClassDescriptions().forEach((domainClass) -> {
 			String className = domainClass.getClassName();
 			validateJavaName("entity", className);
+			if (request.getPackageStructure() == PackageStructure.BY_ENTITY
+					&& SourceVersion.isKeyword(className.toLowerCase(Locale.ROOT))) {
+				throw new InvalidProjectRequestException("Entity '" + className
+						+ "' can't have its own package, because Java uses the word '" + className.toLowerCase(Locale.ROOT)
+						+ "' itself");
+			}
 			if (!classNames.add(className)) {
 				throw new InvalidProjectRequestException("There is more than one entity '" + className + "'");
 			}

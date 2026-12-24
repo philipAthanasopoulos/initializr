@@ -475,6 +475,20 @@ update.
 * `PESSIMISTIC`: an update locks the record until it is done, and others wait for it. This
 turns on `transactional` as well.
 
+`architecture` tells which layers there are between a request and the database:
+
+* `LAYERED`: controllers call services, and those use the repositories. This is the default.
+* `MVC`: controllers use the repositories themselves, and there are no services. What a service
+would do is in every controller of the entity, and in its MCP tools.
+
+`packageStructure` tells how the classes of the entities are divided over packages:
+
+* `BY_LAYER`: a package for every kind of class, like `services` and `repositories`. This is
+the default.
+* `BY_ENTITY`: a package for every entity, like `orderitem`, with its repository, service and
+controllers. What the entities share is in `config`. An entity whose name is a word of Java
+in lower case, like `Package`, is answered with a `400`.
+
 An entity with `generateGraphQlController` becomes part of a GraphQL API at `/graphql`, with a
 schema, a controller and the starter that they need. Links to entities without it are left out.
 The project also gets an `apollo-client` directory, with the queries for a front end that uses

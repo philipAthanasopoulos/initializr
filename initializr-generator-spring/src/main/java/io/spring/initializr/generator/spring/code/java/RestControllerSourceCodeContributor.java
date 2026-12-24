@@ -2,7 +2,6 @@ package io.spring.initializr.generator.spring.code.java;
 
 import io.spring.initializr.generator.language.*;
 import io.spring.initializr.generator.language.java.JavaCompilationUnit;
-import io.spring.initializr.generator.language.java.JavaFieldDeclaration;
 import io.spring.initializr.generator.language.java.JavaMethodDeclaration;
 import io.spring.initializr.generator.language.java.JavaTypeDeclaration;
 import io.spring.initializr.generator.project.AssociationDescription;
@@ -50,23 +49,21 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
                 String domainClassName = domainClassDescription.getClassName();
 
                 JavaCompilationUnit restControllerCompilationUnit = (JavaCompilationUnit) sourceCode
-                        .createCompilationUnit(this.description.getPackageName() + ".controllers.api", domainClassName + "Controller");
+                        .createCompilationUnit(Layer.REST_CONTROLLER.packageOf(this.description, domainClassName), domainClassName + "Controller");
                 JavaTypeDeclaration restControllerTypeDeclaration = restControllerCompilationUnit.createTypeDeclaration(domainClassName + "Controller");
                 restControllerTypeDeclaration.modifiers(PUBLIC);
                 restControllerTypeDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.RestController"));
                 restControllerTypeDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.RequestMapping"),
                         (annotation) -> annotation.add("value", "/api/" + plural(domainClassName.toLowerCase())));
 
-                String domainClassServiceName = domainClassName.toLowerCase() + "Service";
-
-                JavaFieldDeclaration serviceFieldDeclaration = addEntityServiceField(domainClassServiceName, domainClassName, restControllerTypeDeclaration);
-
-                addAutowiredConstructor(restControllerTypeDeclaration, serviceFieldDeclaration, domainClassServiceName);
-                addFindAllMethod(domainClassName, restControllerTypeDeclaration);
-                addGetEntityByIdMethod(domainClassDescription, restControllerTypeDeclaration);
-                addCreateEntityMethod(domainClassName, restControllerTypeDeclaration);
-                addUpdateEntityMethod(domainClassDescription, restControllerTypeDeclaration);
-                addDeleteEntityMethod(domainClassDescription, restControllerTypeDeclaration);
+                EntityAccess access = EntityAccess.of(this.description, domainClassDescription);
+                access.addFields(restControllerTypeDeclaration, true);
+                addFindAllMethod(domainClassName, access, restControllerTypeDeclaration);
+                addGetEntityByIdMethod(domainClassDescription, access, restControllerTypeDeclaration);
+                addCreateEntityMethod(domainClassName, access, restControllerTypeDeclaration);
+                addUpdateEntityMethod(domainClassDescription, access, restControllerTypeDeclaration);
+                addDeleteEntityMethod(domainClassDescription, access, restControllerTypeDeclaration);
+                access.addHelpers(restControllerTypeDeclaration);
 
                 List<AssociationDescription> associationsDescirptionsOfGivenDomain = this.associationDescriptions.stream()
                         .filter(association -> domainClassName.equals(association.getFirstClassName()) || domainClassName.equals(association.getSecondClassName()))
@@ -85,8 +82,8 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
                 sourceCode);
     }
 
-    private void addFindAllMethod(String domainClassName, JavaTypeDeclaration restControllerTypeDeclaration) {
-        CodeBlock code = CodeBlock.ofStatement("return $LService.getAll$L()", domainClassName.toLowerCase(), plural(domainClassName));
+    private void addFindAllMethod(String domainClassName, EntityAccess access, JavaTypeDeclaration restControllerTypeDeclaration) {
+        CodeBlock code = CodeBlock.ofStatement("return $L", access.findAll());
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("getAll" + plural(domainClassName))
                 .modifiers(PUBLIC)
@@ -94,37 +91,17 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
                 .returnGenerics(domainClassName)
                 .body(code);
         getEntityByIdMethodDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.GetMapping"));
+        access.addTransaction(getEntityByIdMethodDeclaration, true);
         restControllerTypeDeclaration.addMethodDeclaration(getEntityByIdMethodDeclaration);
     }
 
-    private JavaFieldDeclaration addEntityServiceField(String domainClassServiceName, String domainClassName, JavaTypeDeclaration restControllerTypeDeclaration) {
-        JavaFieldDeclaration serviceFieldDeclaration = JavaFieldDeclaration
-                .field(domainClassServiceName)
-                .modifiers(PRIVATE | FINAL)
-                .returning(this.description.getPackageName() + ".services." + domainClassName + "Service");
-        restControllerTypeDeclaration.addFieldDeclaration(serviceFieldDeclaration);
-        return serviceFieldDeclaration;
-    }
-
-    private void addAutowiredConstructor(JavaTypeDeclaration restControllerTypeDeclaration, JavaFieldDeclaration serviceFieldDeclaration, String domainClassServiceName) {
-        CodeBlock code = CodeBlock.ofStatement("this.$L = $L", domainClassServiceName, serviceFieldDeclaration.getName());
-        JavaMethodDeclaration autowiredConstructorDeclaration = JavaMethodDeclaration
-                .method("")
-                .modifiers(PUBLIC)
-                .returning(restControllerTypeDeclaration.getName())
-                .parameters(Parameter.of(serviceFieldDeclaration.getName(), serviceFieldDeclaration.getReturnType()))
-                .body(code);
-
-        restControllerTypeDeclaration.addMethodDeclaration(autowiredConstructorDeclaration);
-    }
-
-    private void addGetEntityByIdMethod(DomainClassDescription domainClassDescription, JavaTypeDeclaration restControllerTypeDeclaration) {
+    private void addGetEntityByIdMethod(DomainClassDescription domainClassDescription, EntityAccess access, JavaTypeDeclaration restControllerTypeDeclaration) {
         String domainClassName = domainClassDescription.getClassName();
-        CodeBlock code = CodeBlock.ofStatement("return $LService.get$LById(id)", domainClassName.toLowerCase(), domainClassName);
+        CodeBlock code = CodeBlock.ofStatement("return $L", access.find("id"));
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("get" + domainClassName + "ById")
                 .modifiers(PUBLIC)
-                .returning(this.description.getPackageName() + ".domain." + domainClassName)
+                .returning(Layer.DOMAIN.typeOf(this.description, domainClassName))
                 .parameters(
                         Parameter.builder("id")
                                 .type(domainClassDescription.getPrimaryKeyField().getClassType())
@@ -134,36 +111,38 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
                 .body(code);
         getEntityByIdMethodDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.GetMapping"),
                 (annotation) -> annotation.add("value", "/{id}"));
+        access.addTransaction(getEntityByIdMethodDeclaration, true);
         restControllerTypeDeclaration.addMethodDeclaration(getEntityByIdMethodDeclaration);
     }
 
-    private void addCreateEntityMethod(String domainClassName, JavaTypeDeclaration restControllerTypeDeclaration) {
-        CodeBlock code = CodeBlock.ofStatement("return $LService.save$L($L)", domainClassName.toLowerCase(), domainClassName, domainClassName.toLowerCase());
+    private void addCreateEntityMethod(String domainClassName, EntityAccess access, JavaTypeDeclaration restControllerTypeDeclaration) {
+        CodeBlock code = access.save(domainClassName.toLowerCase(), "return ");
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("create" + domainClassName)
                 .modifiers(PUBLIC)
-                .returning(this.description.getPackageName() + ".domain." + domainClassName)
+                .returning(Layer.DOMAIN.typeOf(this.description, domainClassName))
                 .parameters(
                         Parameter.builder(domainClassName.toLowerCase())
-                                .type(this.description.getPackageName() + ".domain." + domainClassName)
+                                .type(Layer.DOMAIN.typeOf(this.description, domainClassName))
                                 .annotate(ClassName.of("org.springframework.web.bind.annotation.RequestBody"))
                                 .build()
                 )
                 .body(code);
         getEntityByIdMethodDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.PostMapping"));
+        access.addTransaction(getEntityByIdMethodDeclaration, false);
         restControllerTypeDeclaration.addMethodDeclaration(getEntityByIdMethodDeclaration);
     }
 
-    private void addUpdateEntityMethod(DomainClassDescription domainClassDescription, JavaTypeDeclaration restControllerTypeDeclaration) {
+    private void addUpdateEntityMethod(DomainClassDescription domainClassDescription, EntityAccess access, JavaTypeDeclaration restControllerTypeDeclaration) {
         String domainClassName = domainClassDescription.getClassName();
-        CodeBlock code = CodeBlock.ofStatement("return $LService.update$L($L, id)", domainClassName.toLowerCase(), domainClassName, domainClassName.toLowerCase());
+        CodeBlock code = access.update(domainClassName.toLowerCase(), "id", "return ");
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("update" + domainClassName)
                 .modifiers(PUBLIC)
-                .returning(this.description.getPackageName() + ".domain." + domainClassName)
+                .returning(Layer.DOMAIN.typeOf(this.description, domainClassName))
                 .parameters(
                         Parameter.builder(domainClassName.toLowerCase())
-                                .type(this.description.getPackageName() + ".domain." + domainClassName)
+                                .type(Layer.DOMAIN.typeOf(this.description, domainClassName))
                                 .annotate(ClassName.of("org.springframework.web.bind.annotation.RequestBody"))
                                 .build(),
 
@@ -175,13 +154,14 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
                 .body(code);
         getEntityByIdMethodDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.PatchMapping"),
                 (annotation) -> annotation.add("value", "/{id}"));
+        access.addTransaction(getEntityByIdMethodDeclaration, false);
         restControllerTypeDeclaration.addMethodDeclaration(getEntityByIdMethodDeclaration);
     }
 
-    private void addDeleteEntityMethod(DomainClassDescription domainClassDescription, JavaTypeDeclaration restControllerTypeDeclaration) {
+    private void addDeleteEntityMethod(DomainClassDescription domainClassDescription, EntityAccess access, JavaTypeDeclaration restControllerTypeDeclaration) {
 
         String domainClassName = domainClassDescription.getClassName();
-        CodeBlock code = CodeBlock.ofStatement("$LService.delete$LById(id)", domainClassName.toLowerCase(), domainClassName);
+        CodeBlock code = access.delete("id");
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("delete" + domainClassName + "ById")
                 .modifiers(PUBLIC)
@@ -195,6 +175,7 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
                 .body(code);
         getEntityByIdMethodDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.DeleteMapping"),
                 (annotation) -> annotation.add("value", "/{id}"));
+        access.addTransaction(getEntityByIdMethodDeclaration, false);
         restControllerTypeDeclaration.addMethodDeclaration(getEntityByIdMethodDeclaration);
     }
 

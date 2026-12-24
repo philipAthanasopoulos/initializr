@@ -142,4 +142,16 @@ public interface ProjectDescription {
 	 */
 	CloudProvider getCloud();
 
+	/**
+	 * Return the way the classes of the entities are divided over packages.
+	 * @return the package structure
+	 */
+	PackageStructure getPackageStructure();
+
+	/**
+	 * Return the layers between a request and the database.
+	 * @return the architecture
+	 */
+	Architecture getArchitecture();
+
 }

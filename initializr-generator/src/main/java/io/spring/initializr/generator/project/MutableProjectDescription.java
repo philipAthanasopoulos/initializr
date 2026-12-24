@@ -68,6 +68,10 @@ public class MutableProjectDescription implements ProjectDescription {
 
     private CloudProvider cloud = CloudProvider.NONE;
 
+    private PackageStructure packageStructure = PackageStructure.BY_LAYER;
+
+    private Architecture architecture = Architecture.LAYERED;
+
 
     public void setDomainClassDescriptions(List<DomainClassDescription> domainClassDescriptions) {
         this.domainClassDescriptions = domainClassDescriptions;
@@ -103,6 +107,8 @@ public class MutableProjectDescription implements ProjectDescription {
         this.transactional = source.isTransactional();
         this.locking = source.getLocking();
         this.cloud = source.getCloud();
+        this.packageStructure = source.getPackageStructure();
+        this.architecture = source.getArchitecture();
     }
 
     @Override
@@ -352,6 +358,24 @@ public class MutableProjectDescription implements ProjectDescription {
 
     public void setCloud(CloudProvider cloud) {
         this.cloud = cloud;
+    }
+
+    @Override
+    public PackageStructure getPackageStructure() {
+        return this.packageStructure;
+    }
+
+    public void setPackageStructure(PackageStructure packageStructure) {
+        this.packageStructure = packageStructure;
+    }
+
+    @Override
+    public Architecture getArchitecture() {
+        return this.architecture;
+    }
+
+    public void setArchitecture(Architecture architecture) {
+        this.architecture = architecture;
     }
 
     /**

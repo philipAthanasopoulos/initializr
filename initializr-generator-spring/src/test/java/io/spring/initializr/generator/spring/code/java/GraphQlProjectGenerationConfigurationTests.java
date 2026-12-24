@@ -138,14 +138,14 @@ class GraphQlProjectGenerationConfigurationTests {
         assertThat(project).textFile(CONTROLLERS + "BookGraphQlController.java").containsSubsequence(
                 "@QueryMapping",
                 "public List<Book> books() {",
-                "return this.bookService.getAllBooks();",
+                "return bookService.getAllBooks();",
                 "public Book book(@Argument String isbn) {",
                 "@MutationMapping",
                 "public Book createBook(@Argument String isbn, @Argument Book input) {",
                 "input.setIsbn(isbn);",
                 "public Book updateBook(@Argument String isbn, @Argument Book input, @Argument Long version) {",
                 "input.setVersion(version);",
-                "return this.bookService.updateBook(input, isbn);");
+                "return bookService.updateBook(input, isbn);");
         assertThat(project).textFile(SCHEMA).contains("updateBook(isbn: ID!, input: BookInput!, version: Long): Book!");
     }
 

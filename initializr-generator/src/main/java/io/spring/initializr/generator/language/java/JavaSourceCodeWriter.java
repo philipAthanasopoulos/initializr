@@ -277,6 +277,9 @@ public class JavaSourceCodeWriter implements SourceCodeWriter<JavaSourceCode> {
             imports.addAll(appendImports(typeDeclaration.annotations().values(), Annotation::getImports));
             for (JavaFieldDeclaration fieldDeclaration : typeDeclaration.getFieldDeclarations()) {
                 imports.add(fieldDeclaration.getReturnType());
+                if (fieldDeclaration.getReturnTypeGenerics() != null) {
+                    imports.addAll(fieldDeclaration.getReturnTypeGenerics());
+                }
                 imports.addAll(appendImports(fieldDeclaration.annotations().values(), Annotation::getImports));
             }
             for (JavaMethodDeclaration methodDeclaration : typeDeclaration.getMethodDeclarations()) {

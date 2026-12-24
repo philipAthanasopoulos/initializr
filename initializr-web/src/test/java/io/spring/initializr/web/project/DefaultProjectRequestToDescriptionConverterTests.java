@@ -27,6 +27,7 @@ import io.spring.initializr.generator.project.CloudProvider;
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.FieldDescription;
 import io.spring.initializr.generator.project.LockingType;
+import io.spring.initializr.generator.project.PackageStructure;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.test.InitializrMetadataTestBuilder;
 import io.spring.initializr.generator.version.Version;
@@ -333,6 +334,21 @@ class DefaultProjectRequestToDescriptionConverterTests {
 			.withMessage("The Terraform files for AWS need one of these databases: postgresql, mysql, mariadb");
 		request.setDependencies(List.of("postgresql"));
 		assertThat(this.converter.convert(request, metadata).getCloud()).isEqualTo(CloudProvider.AWS);
+	}
+
+	@Test
+	void convertWhenEntityCanNotHaveItsOwnPackageShouldThrowException() {
+		ProjectRequest request = createProjectRequest();
+		request.setDomainClassDescriptions(List.of(entity("Package", "id")));
+		assertThat(this.converter.convert(request, this.metadata).getPackageStructure())
+			.isEqualTo(PackageStructure.BY_LAYER);
+		request.setPackageStructure(PackageStructure.BY_ENTITY);
+		assertThatExceptionOfType(InvalidProjectRequestException.class)
+			.isThrownBy(() -> this.converter.convert(request, this.metadata))
+			.withMessage("Entity 'Package' can't have its own package, because Java uses the word 'package' itself");
+		request.setDomainClassDescriptions(List.of(entity("User", "id")));
+		assertThat(this.converter.convert(request, this.metadata).getPackageStructure())
+			.isEqualTo(PackageStructure.BY_ENTITY);
 	}
 
 	@Test

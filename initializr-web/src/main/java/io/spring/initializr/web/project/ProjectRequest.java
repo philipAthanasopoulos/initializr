@@ -16,10 +16,12 @@
 
 package io.spring.initializr.web.project;
 
+import io.spring.initializr.generator.project.Architecture;
 import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.CloudProvider;
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.LockingType;
+import io.spring.initializr.generator.project.PackageStructure;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
@@ -69,6 +71,10 @@ public class ProjectRequest {
     private LockingType locking = LockingType.NONE;
 
     private CloudProvider cloud = CloudProvider.NONE;
+
+    private PackageStructure packageStructure = PackageStructure.BY_LAYER;
+
+    private Architecture architecture = Architecture.LAYERED;
 
     public List<DomainClassDescription> getDomainClassDescriptions() {
         return domainClassDescriptions;
@@ -227,5 +233,21 @@ public class ProjectRequest {
 
     public void setCloud(CloudProvider cloud) {
         this.cloud = cloud;
+    }
+
+    public PackageStructure getPackageStructure() {
+        return this.packageStructure;
+    }
+
+    public void setPackageStructure(PackageStructure packageStructure) {
+        this.packageStructure = packageStructure;
+    }
+
+    public Architecture getArchitecture() {
+        return this.architecture;
+    }
+
+    public void setArchitecture(Architecture architecture) {
+        this.architecture = architecture;
     }
 }

@@ -2,7 +2,6 @@ package io.spring.initializr.generator.spring.code.java;
 
 import io.spring.initializr.generator.language.*;
 import io.spring.initializr.generator.language.java.JavaCompilationUnit;
-import io.spring.initializr.generator.language.java.JavaFieldDeclaration;
 import io.spring.initializr.generator.language.java.JavaMethodDeclaration;
 import io.spring.initializr.generator.language.java.JavaTypeDeclaration;
 import io.spring.initializr.generator.project.DomainClassDescription;
@@ -17,10 +16,9 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import static java.lang.reflect.Modifier.*;
-import static org.atteo.evo.inflector.English.plural;
 
 /**
- * Writes the controllers that answer the queries and mutations of the {@link GraphQlSchema}, on top of the services.
+ * Writes the controllers that answer the queries and mutations of the {@link GraphQlSchema}.
  */
 class GraphQlControllerSourceCodeContributor<T extends TypeDeclaration, C extends CompilationUnit<T>, S extends SourceCode<T, C>> implements ProjectContributor {
 
@@ -44,18 +42,20 @@ class GraphQlControllerSourceCodeContributor<T extends TypeDeclaration, C extend
 
         for (DomainClassDescription entity : this.schema.getEntities()) {
             String name = entity.getClassName() + "GraphQlController";
-            JavaCompilationUnit unit = (JavaCompilationUnit) sourceCode.createCompilationUnit(this.description.getPackageName() + ".controllers.graphql", name);
+            JavaCompilationUnit unit = (JavaCompilationUnit) sourceCode.createCompilationUnit(Layer.GRAPHQL_CONTROLLER.packageOf(this.description, entity.getClassName()), name);
             JavaTypeDeclaration type = unit.createTypeDeclaration(name);
             type.modifiers(PUBLIC);
             type.annotations().add(ClassName.of("org.springframework.stereotype.Controller"));
 
-            addService(entity, type);
-            addQueries(entity, type);
-            addCreateMethod(entity, type);
+            EntityAccess access = EntityAccess.of(this.description, entity);
+            access.addFields(type, true);
+            addQueries(entity, access, type);
+            addCreateMethod(entity, access, type);
             if (this.schema.hasInput(entity)) {
-                addUpdateMethod(entity, type);
+                addUpdateMethod(entity, access, type);
             }
-            addDeleteMethod(entity, type);
+            addDeleteMethod(entity, access, type);
+            access.addHelpers(type);
         }
 
         this.sourceCodeWriter.writeTo(
@@ -63,32 +63,20 @@ class GraphQlControllerSourceCodeContributor<T extends TypeDeclaration, C extend
                 sourceCode);
     }
 
-    private void addService(DomainClassDescription entity, JavaTypeDeclaration type) {
-        String name = serviceOf(entity);
-        String serviceType = this.description.getPackageName() + ".services." + entity.getClassName() + "Service";
-        type.addFieldDeclaration(JavaFieldDeclaration.field(name).modifiers(PRIVATE | FINAL).returning(serviceType));
-        type.addMethodDeclaration(JavaMethodDeclaration.method("")
-                .modifiers(PUBLIC)
-                .returning(type.getName())
-                .parameters(Parameter.of(name, serviceType))
-                .body(CodeBlock.ofStatement("this.$L = $L", name, name)));
-    }
-
-    private void addQueries(DomainClassDescription entity, JavaTypeDeclaration type) {
-        String className = entity.getClassName();
-        addMethod(type, "QueryMapping", JavaMethodDeclaration.method(this.schema.listNameOf(entity))
+    private void addQueries(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
+        addMethod(type, "QueryMapping", access, JavaMethodDeclaration.method(this.schema.listNameOf(entity))
                 .modifiers(PUBLIC)
                 .returning("java.util.List")
                 .returnGenerics(getDomainClass(entity))
-                .body(CodeBlock.ofStatement("return this.$L.getAll$L()", serviceOf(entity), plural(className))));
-        addMethod(type, "QueryMapping", JavaMethodDeclaration.method(GraphQlSchema.nameOf(entity))
+                .body(CodeBlock.ofStatement("return $L", access.findAll())));
+        addMethod(type, "QueryMapping", access, JavaMethodDeclaration.method(GraphQlSchema.nameOf(entity))
                 .modifiers(PUBLIC)
                 .returning(getDomainClass(entity))
                 .parameters(keyParameter(entity))
-                .body(CodeBlock.ofStatement("return this.$L.get$LById($L)", serviceOf(entity), className, GraphQlSchema.keyArgumentOf(entity))));
+                .body(CodeBlock.ofStatement("return $L", access.find(GraphQlSchema.keyArgumentOf(entity)))));
     }
 
-    private void addCreateMethod(DomainClassDescription entity, JavaTypeDeclaration type) {
+    private void addCreateMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
         List<Parameter> parameters = new ArrayList<>();
         CodeBlock.Builder code = CodeBlock.builder();
         if (!entity.isPrimaryKeyGenerated()) {
@@ -102,45 +90,46 @@ class GraphQlControllerSourceCodeContributor<T extends TypeDeclaration, C extend
         if (!entity.isPrimaryKeyGenerated()) {
             code.addStatement("input.set$L($L)", StringUtils.capitalize(entity.getPrimaryKeyField().getFieldName()), GraphQlSchema.keyArgumentOf(entity));
         }
-        code.addStatement("return this.$L.save$L(input)", serviceOf(entity), entity.getClassName());
-        addMethod(type, "MutationMapping", JavaMethodDeclaration.method("create" + entity.getClassName())
+        code.add(access.save("input", "return "));
+        addMethod(type, "MutationMapping", access, JavaMethodDeclaration.method("create" + entity.getClassName())
                 .modifiers(PUBLIC)
                 .returning(getDomainClass(entity))
                 .parameters(parameters.toArray(Parameter[]::new))
                 .body(code.build()));
     }
 
-    private void addUpdateMethod(DomainClassDescription entity, JavaTypeDeclaration type) {
+    private void addUpdateMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
         List<Parameter> parameters = new ArrayList<>(List.of(keyParameter(entity), argument("input", getDomainClass(entity))));
         CodeBlock.Builder code = CodeBlock.builder();
         if (this.schema.isVersioned()) {
             parameters.add(argument("version", "java.lang.Long"));
             code.addStatement("input.setVersion(version)");
         }
-        code.addStatement("return this.$L.update$L(input, $L)", serviceOf(entity), entity.getClassName(), GraphQlSchema.keyArgumentOf(entity));
-        addMethod(type, "MutationMapping", JavaMethodDeclaration.method("update" + entity.getClassName())
+        code.add(access.update("input", GraphQlSchema.keyArgumentOf(entity), "return "));
+        addMethod(type, "MutationMapping", access, JavaMethodDeclaration.method("update" + entity.getClassName())
                 .modifiers(PUBLIC)
                 .returning(getDomainClass(entity))
                 .parameters(parameters.toArray(Parameter[]::new))
                 .body(code.build()));
     }
 
-    private void addDeleteMethod(DomainClassDescription entity, JavaTypeDeclaration type) {
+    private void addDeleteMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
         String key = GraphQlSchema.keyArgumentOf(entity);
-        addMethod(type, "MutationMapping", JavaMethodDeclaration.method("delete" + entity.getClassName())
+        addMethod(type, "MutationMapping", access, JavaMethodDeclaration.method("delete" + entity.getClassName())
                 .modifiers(PUBLIC)
                 .returning("java.lang.Boolean")
                 .parameters(keyParameter(entity))
                 // Getting it first fails for a key that does not exist
                 .body(CodeBlock.builder()
-                        .addStatement("this.$L.get$LById($L)", serviceOf(entity), entity.getClassName(), key)
-                        .addStatement("this.$L.delete$LById($L)", serviceOf(entity), entity.getClassName(), key)
+                        .addStatement(access.find(key))
+                        .add(access.delete(key))
                         .addStatement("return true")
                         .build()));
     }
 
-    private static void addMethod(JavaTypeDeclaration type, String annotation, JavaMethodDeclaration method) {
+    private static void addMethod(JavaTypeDeclaration type, String annotation, EntityAccess access, JavaMethodDeclaration method) {
         method.annotations().add(ClassName.of(ANNOTATIONS + annotation));
+        access.addTransaction(method, annotation.equals("QueryMapping"));
         type.addMethodDeclaration(method);
     }
 
@@ -152,12 +141,8 @@ class GraphQlControllerSourceCodeContributor<T extends TypeDeclaration, C extend
         return Parameter.builder(name).type(type).annotate(ClassName.of(ANNOTATIONS + "Argument")).build();
     }
 
-    private static String serviceOf(DomainClassDescription entity) {
-        return entity.getClassName().toLowerCase() + "Service";
-    }
-
     private String getDomainClass(DomainClassDescription entity) {
-        return this.description.getPackageName() + ".domain." + entity.getClassName();
+        return Layer.DOMAIN.typeOf(this.description, entity.getClassName());
     }
 
 }

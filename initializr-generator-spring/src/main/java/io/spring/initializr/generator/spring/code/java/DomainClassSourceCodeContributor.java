@@ -70,8 +70,8 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
         for (AssociationField association : getAssociationFields(domainClassDescription)) {
             JavaFieldDeclaration.Builder builder = JavaFieldDeclaration.field(association.name()).modifiers(PRIVATE);
             JavaFieldDeclaration field = association.many()
-                    ? builder.returnGenerics(association.type()).returning("java.util.List")
-                    : builder.returning(association.type());
+                    ? builder.returnGenerics(typeOf(association)).returning("java.util.List")
+                    : builder.returning(typeOf(association));
             field.annotations().add(ClassName.of("jakarta.persistence." + association.relation()), annotation -> {
                 if (!association.isOwner()) annotation.set("mappedBy", association.mappedBy());
             });
@@ -103,8 +103,13 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
         return AssociationField.of(domainClassDescription.getClassName(), this.description.getAssotiationDescriptions());
     }
 
+    // The entity at the other end can be in another package
+    private String typeOf(AssociationField association) {
+        return Layer.DOMAIN.typeOf(this.description, association.type());
+    }
+
     private void generateDomainClasses(DomainClassDescription domainClassDescription, S sourceCode) {
-        JavaCompilationUnit domainClassCompilationUnit = (JavaCompilationUnit) sourceCode.createCompilationUnit(this.description.getPackageName() + ".domain", domainClassDescription.getClassName());
+        JavaCompilationUnit domainClassCompilationUnit = (JavaCompilationUnit) sourceCode.createCompilationUnit(Layer.DOMAIN.packageOf(this.description, domainClassDescription.getClassName()), domainClassDescription.getClassName());
         JavaTypeDeclaration domainClassTypeDeclaration = domainClassCompilationUnit.createTypeDeclaration(domainClassDescription.getClassName());
         domainClassTypeDeclaration.modifiers(PUBLIC);
         domainClassTypeDeclaration.annotations().add(ClassName.of("jakarta.persistence.Entity"));
@@ -190,9 +195,9 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
             String name = association.name();
             JavaMethodDeclaration.Builder getter = JavaMethodDeclaration.method("get" + capitalize(name)).modifiers(PUBLIC);
             if (association.many()) {
-                getter.returning("java.util.List").returnGenerics(association.type());
+                getter.returning("java.util.List").returnGenerics(typeOf(association));
             } else {
-                getter.returning(association.type());
+                getter.returning(typeOf(association));
             }
             domainClassTypeDeclaration.addMethodDeclaration(getter.body(CodeBlock.ofStatement("return this.$L", name)));
 
@@ -201,8 +206,8 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
                     .modifiers(PUBLIC)
                     .returning("void")
                     .parameters(association.many()
-                            ? Parameter.of(name, "java.util.List", List.of(association.type()))
-                            : Parameter.of(name, association.type()))
+                            ? Parameter.of(name, "java.util.List", List.of(typeOf(association)))
+                            : Parameter.of(name, typeOf(association)))
                     .body(CodeBlock.ofStatement("this.$L = $L", name, name));
             domainClassTypeDeclaration.addMethodDeclaration(setter);
         }

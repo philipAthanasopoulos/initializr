@@ -9,7 +9,7 @@ With the application running, the GraphQL API is at `http://localhost:8000/graph
 }
 ```
 
-The schema is in `src/main/resources/graphql/schema.graphqls`, and the classes that answer it are in the `controllers.graphql` package.
+The schema is in `src/main/resources/graphql/schema.graphqls`, and the classes that answer it end in `GraphQlController`.
 A link between two entities is only part of it if both have a GraphQL controller.
 
 The `apollo-client` folder has the connection and the queries for a front end that uses Apollo Client. Copy it into the source folder of the front end, and install what it needs:

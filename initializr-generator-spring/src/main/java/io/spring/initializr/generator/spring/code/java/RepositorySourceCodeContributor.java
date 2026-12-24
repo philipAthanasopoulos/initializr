@@ -48,14 +48,14 @@ public class RepositorySourceCodeContributor<T extends TypeDeclaration, C extend
 
         for (DomainClassDescription domainClassDescription : domainClassDescriptions) {
             JavaCompilationUnit repositoryCompilationUnit = (JavaCompilationUnit) sourceCode.createCompilationUnit(
-                    this.description.getPackageName() + ".repositories",
+                    Layer.REPOSITORY.packageOf(this.description, domainClassDescription.getClassName()),
                     domainClassDescription.getClassName() + "Repository");
             JavaTypeDeclaration repositoryTypeDeclaration = repositoryCompilationUnit.createTypeDeclaration(
                     domainClassDescription.getClassName() + "Repository");
             repositoryTypeDeclaration.annotations().add(ClassName.of("org.springframework.stereotype.Repository"));
             repositoryTypeDeclaration.extend("org.springframework.data.jpa.repository.JpaRepository");
             repositoryTypeDeclaration.extendedGenerics(
-                    this.description.getPackageName() + ".domain." + domainClassDescription.getClassName(),
+                    Layer.DOMAIN.typeOf(this.description, domainClassDescription.getClassName()),
                     domainClassDescription.getPrimaryKeyField().getClassType()
             );
             repositoryTypeDeclaration.modifiers(PUBLIC | INTERFACE);
@@ -78,7 +78,7 @@ public class RepositorySourceCodeContributor<T extends TypeDeclaration, C extend
     private void addCachedFindAllMethod(DomainClassDescription domainClassDescription, JavaTypeDeclaration repositoryTypeDeclaration) {
         JavaMethodDeclaration findAll = JavaMethodDeclaration.method("findAll")
                 .returning("java.util.List")
-                .returnGenerics(this.description.getPackageName() + ".domain." + domainClassDescription.getClassName())
+                .returnGenerics(Layer.DOMAIN.typeOf(this.description, domainClassDescription.getClassName()))
                 .withoutBody();
         findAll.annotations().add(ClassName.of(Override.class));
         findAll.annotations().add(ClassName.of("org.springframework.data.jpa.repository.QueryHints"),
@@ -92,7 +92,7 @@ public class RepositorySourceCodeContributor<T extends TypeDeclaration, C extend
         FieldDescription primaryKey = domainClassDescription.getPrimaryKeyField();
         JavaMethodDeclaration findByIdForUpdate = JavaMethodDeclaration.method("findByIdForUpdate")
                 .returning("java.util.Optional")
-                .returnGenerics(this.description.getPackageName() + ".domain." + className)
+                .returnGenerics(Layer.DOMAIN.typeOf(this.description, className))
                 .parameters(Parameter.builder("id")
                         .type(primaryKey.getClassType())
                         .annotate(ClassName.of("org.springframework.data.repository.query.Param"),
