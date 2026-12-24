@@ -56,7 +56,7 @@ public class ServiceSourceCodeContributor<T extends TypeDeclaration, C extends C
         S sourceCode = this.sourceFactory.get();
 
         for (DomainClassDescription domainClassDescription : domainClassDescriptions) {
-            if (domainClassDescription.isGenerateFrontendController() || domainClassDescription.isGenerateRestController()) {
+            if (domainClassDescription.hasController()) {
                 JavaCompilationUnit serviceCompilationUnit = (JavaCompilationUnit) sourceCode.
                         createCompilationUnit(this.description.getPackageName() + ".services", domainClassDescription.getClassName() + "Service");
                 JavaTypeDeclaration serviceTypeDeclaration = serviceCompilationUnit.createTypeDeclaration(domainClassDescription.getClassName() + "Service");

@@ -1,0 +1,38 @@
+### Deploy to AWS
+The files in `terraform` set the application up on AWS: in a container behind a load balancer, with a database{{#redis}} and Redis{{/redis}} that only the application can reach.
+
+**This costs money** from the moment you create it until you delete it, also while nobody uses it. In December 2026 it was about {{#redis}}$71{{/redis}}{{^redis}}$60{{/redis}} a month in the cheapest region.
+
+You need [Terraform](https://developer.hashicorp.com/terraform/install) 1.11 or newer, Docker, and the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html). Set your account and region with `aws configure`.
+
+1. Put your own IP address in `terraform/terraform.tfvars`. The application has no login, so everyone in that list can change its records.
+2. Create everything. This shows what will be made and asks before it starts, and then takes about 10 minutes:
+
+   ```
+   terraform -chdir=terraform init
+   terraform -chdir=terraform apply
+   ```
+3. Put the application in it. This prints the commands, run them in the folder of the project. Use them again for every new version:
+
+   ```
+   terraform -chdir=terraform output -raw deploy
+   ```
+4. Open the address, which works a few minutes later:
+
+   ```
+   terraform -chdir=terraform output -raw address
+   ```
+
+If it doesn't open, its log is in CloudWatch: `aws logs tail /ecs/{{name}}`.
+
+Keep `terraform.tfstate`. Terraform needs it to find what it made.
+
+To delete everything, **with all the records in the database**:
+
+```
+terraform -chdir=terraform apply -var protect_database=false
+terraform -chdir=terraform destroy -var protect_database=false
+```
+
+The address uses `http`, which isn't encrypted. For `https` you need a domain of your own and a certificate for it.
+

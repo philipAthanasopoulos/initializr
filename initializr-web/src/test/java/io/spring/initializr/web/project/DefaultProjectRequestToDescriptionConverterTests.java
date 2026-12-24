@@ -23,6 +23,7 @@ import java.util.List;
 import io.spring.initializr.generator.buildsystem.gradle.GradleBuildSystem;
 import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.AssociationType;
+import io.spring.initializr.generator.project.CloudProvider;
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.FieldDescription;
 import io.spring.initializr.generator.project.LockingType;
@@ -296,6 +297,42 @@ class DefaultProjectRequestToDescriptionConverterTests {
 		DomainClassDescription untyped = entity("Book", "id");
 		untyped.getFields().get(0).setClassType(null);
 		assertInvalid("Field 'id' of entity 'Book' has no type", untyped);
+	}
+
+	@Test
+	void convertWhenGraphQlCanNotHaveAnEntityShouldThrowException() {
+		assertInvalid("The GraphQL schema would have two types 'Query'", graphQl(entity("Query", "id")));
+		assertInvalid("The GraphQL schema would have two types 'BookInput'", graphQl(entity("Book", "id")),
+				graphQl(entity("BookInput", "id")));
+		assertInvalid("GraphQL can't use the name 'größe', only letters from a to z, numbers and underscores, "
+				+ "and not two underscores at the start", graphQl(entity("Book", "id", "größe")));
+		DomainClassDescription book = graphQl(entity("Book", "id", "tags"));
+		book.getFields().get(1).setClassType("java.util.Map");
+		assertInvalid("Field 'tags' of entity 'Book' has a type that GraphQL can't use: java.util.Map", book);
+
+		ProjectRequest request = createProjectRequest();
+		request.setDomainClassDescriptions(List.of(entity("Query", "id", "größe")));
+		assertThat(this.converter.convert(request, this.metadata).getDomainClassDescriptions()).hasSize(1);
+	}
+
+	private DomainClassDescription graphQl(DomainClassDescription entity) {
+		entity.setGenerateGraphQlController(true);
+		return entity;
+	}
+
+	@Test
+	void convertWhenCloudHasNoSuitableDatabaseShouldThrowException() {
+		InitializrMetadata metadata = InitializrMetadataTestBuilder.withDefaults()
+			.addDependencyGroup("sql", "postgresql", "sqlite")
+			.build();
+		ProjectRequest request = createProjectRequest();
+		request.setCloud(CloudProvider.AWS);
+		request.setDependencies(List.of("sqlite"));
+		assertThatExceptionOfType(InvalidProjectRequestException.class)
+			.isThrownBy(() -> this.converter.convert(request, metadata))
+			.withMessage("The Terraform files for AWS need one of these databases: postgresql, mysql, mariadb");
+		request.setDependencies(List.of("postgresql"));
+		assertThat(this.converter.convert(request, metadata).getCloud()).isEqualTo(CloudProvider.AWS);
 	}
 
 	@Test

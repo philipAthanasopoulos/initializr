@@ -1,0 +1,38 @@
+### GraphQL API
+With the application running, the GraphQL API is at `http://localhost:8000/graphql`. To try it in the browser, open http://localhost:8000/graphiql and run for example:
+
+```graphql
+{
+  {{list}} {
+    {{key}}
+  }
+}
+```
+
+The schema is in `src/main/resources/graphql/schema.graphqls`, and the classes that answer it are in the `controllers.graphql` package.
+A link between two entities is only part of it if both have a GraphQL controller.
+
+The `apollo-client` folder has the connection and the queries for a front end that uses Apollo Client. Copy it into the source folder of the front end, and install what it needs:
+
+```
+npm install @apollo/client graphql rxjs
+```
+
+In React, wrap your app in `<ApolloProvider client={client}>`, and then read data in any component:
+
+```jsx
+import { useQuery } from '@apollo/client/react'
+import { {{query}} } from './apollo-client/{{file}}'
+
+const { data, loading, error } = useQuery({{query}})
+```
+
+After creating or deleting a record, pass `refetchQueries: [{{query}}]` to the mutation, because Apollo Client keeps the list it has read before.
+
+These settings are in `application.properties`:
+
+| Setting | What it does |
+|---|---|
+| `spring.graphql.cors.allowed-origins` | The addresses of the front ends that can use the API from a browser |
+| `spring.graphql.graphiql.enabled` | `false` turns off the page to try queries, which you don't need in production |
+

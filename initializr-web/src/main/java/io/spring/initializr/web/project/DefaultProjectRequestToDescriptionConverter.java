@@ -19,19 +19,23 @@ package io.spring.initializr.web.project;
 import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import javax.lang.model.SourceVersion;
 
 import io.spring.initializr.generator.buildsystem.BuildSystem;
 import io.spring.initializr.generator.language.Language;
 import io.spring.initializr.generator.packaging.Packaging;
+import io.spring.initializr.generator.project.CloudProvider;
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.GraphQlType;
 import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.MutableProjectDescription;
 import io.spring.initializr.generator.project.ProjectDescription;
@@ -110,6 +114,7 @@ public class DefaultProjectRequestToDescriptionConverter
 		description.setAssociationDescriptions(request.getAssociationDescriptions());
 		description.setTransactional(request.isTransactional());
 		description.setLocking(request.getLocking());
+		description.setCloud(request.getCloud());
 		resolvedDependencies.forEach((dependency) -> description.addDependency(dependency.getId(),
 				MetadataBuildItemMapper.toDependency(dependency)));
 	}
@@ -130,11 +135,16 @@ public class DefaultProjectRequestToDescriptionConverter
 		validateLanguage(request.getLanguage(), metadata);
 		validatePackaging(request.getPackaging(), metadata);
 		validateDependencies(request, metadata);
+		validateCloud(request);
 		validateBaseDir(request.getBaseDir());
 		if (StringUtils.hasText(request.getApplicationName())) {
 			validateJavaName("application", request.getApplicationName());
 		}
 		validateDomainClasses(request);
+		validateGraphQl(request.getDomainClassDescriptions()
+			.stream()
+			.filter(DomainClassDescription::isGenerateGraphQlController)
+			.toList());
 	}
 
 	// The project is written to this directory before it is archived.
@@ -196,6 +206,14 @@ public class DefaultProjectRequestToDescriptionConverter
 		});
 	}
 
+	private void validateCloud(ProjectRequest request) {
+		CloudProvider cloud = request.getCloud();
+		if (cloud != CloudProvider.NONE && Collections.disjoint(cloud.getDatabases(), request.getDependencies())) {
+			throw new InvalidProjectRequestException("The Terraform files for " + cloud
+					+ " need one of these databases: " + String.join(", ", cloud.getDatabases()));
+		}
+	}
+
 	private void validateDomainClasses(ProjectRequest request) {
 		Set<String> classNames = new HashSet<>();
 		request.getDomainClassDescriptions().forEach((domainClass) -> {
@@ -229,6 +247,33 @@ public class DefaultProjectRequestToDescriptionConverter
 			if (association.getAssociationType() == null) {
 				throw new InvalidProjectRequestException("The relationship between '" + association.getFirstClassName()
 						+ "' and '" + association.getSecondClassName() + "' has no type");
+			}
+		});
+	}
+
+	// The application does not start with a schema that GraphQL can't read
+	private void validateGraphQl(List<DomainClassDescription> domainClasses) {
+		Set<String> types = new HashSet<>(GraphQlType.SCALARS);
+		types.addAll(Set.of("Query", "Mutation", "Subscription", "String", "Int", "Float", "Boolean", "ID"));
+		domainClasses.forEach((domainClass) -> {
+			String className = domainClass.getClassName();
+			domainClass.getFields().forEach((field) -> {
+				if (GraphQlType.of(field.getClassType()) == null) {
+					throw new InvalidProjectRequestException("Field '" + field.getFieldName() + "' of entity '" + className
+							+ "' has a type that GraphQL can't use: " + field.getClassType());
+				}
+			});
+			Stream.concat(Stream.of(className), domainClass.getFields().stream().map(FieldDescription::getFieldName))
+				.filter((name) -> !GraphQlType.isName(name))
+				.findFirst()
+				.ifPresent((name) -> {
+					throw new InvalidProjectRequestException("GraphQL can't use the name '" + name
+							+ "', only letters from a to z, numbers and underscores, and not two underscores at the start");
+				});
+			for (String type : List.of(className, className + "Input", className + "Key")) {
+				if (!types.add(type)) {
+					throw new InvalidProjectRequestException("The GraphQL schema would have two types '" + type + "'");
+				}
 			}
 		});
 	}

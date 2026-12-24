@@ -14,6 +14,7 @@ public class DomainClassDescription {
     private List<FieldDescription> fields;
     private boolean generateRestController;
     private boolean generateFrontendController;
+    private boolean generateGraphQlController;
     private boolean useLombok;
     private Set<McpOperation> mcpOperations = EnumSet.allOf(McpOperation.class);
 
@@ -59,6 +60,21 @@ public class DomainClassDescription {
 
     public void setGenerateFrontendController(boolean generateFrontendController) {
         this.generateFrontendController = generateFrontendController;
+    }
+
+    public boolean isGenerateGraphQlController() {
+        return generateGraphQlController;
+    }
+
+    public void setGenerateGraphQlController(boolean generateGraphQlController) {
+        this.generateGraphQlController = generateGraphQlController;
+    }
+
+    /**
+     * Return whether this entity has a controller of any kind. Only then does it get a service.
+     */
+    public boolean hasController() {
+        return generateRestController || generateFrontendController || generateGraphQlController;
     }
 
     public boolean isUseLombok() {

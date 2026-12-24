@@ -66,6 +66,8 @@ public class MutableProjectDescription implements ProjectDescription {
 
     private LockingType locking = LockingType.NONE;
 
+    private CloudProvider cloud = CloudProvider.NONE;
+
 
     public void setDomainClassDescriptions(List<DomainClassDescription> domainClassDescriptions) {
         this.domainClassDescriptions = domainClassDescriptions;
@@ -100,6 +102,7 @@ public class MutableProjectDescription implements ProjectDescription {
         this.associationDescriptions = source.getAssotiationDescriptions();
         this.transactional = source.isTransactional();
         this.locking = source.getLocking();
+        this.cloud = source.getCloud();
     }
 
     @Override
@@ -340,6 +343,15 @@ public class MutableProjectDescription implements ProjectDescription {
 
     public void setLocking(LockingType locking) {
         this.locking = locking;
+    }
+
+    @Override
+    public CloudProvider getCloud() {
+        return this.cloud;
+    }
+
+    public void setCloud(CloudProvider cloud) {
+        this.cloud = cloud;
     }
 
     /**

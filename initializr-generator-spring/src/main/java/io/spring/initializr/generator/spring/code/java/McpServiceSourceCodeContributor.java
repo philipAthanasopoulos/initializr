@@ -52,7 +52,7 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
         for (DomainClassDescription domainClassDescription : domainClassDescriptions) {
             Set<McpOperation> operations = domainClassDescription.getMcpOperations();
             // Only an entity with a controller has the service that the tools call
-            if (operations.isEmpty() || !domainClassDescription.isGenerateFrontendController() && !domainClassDescription.isGenerateRestController()) {
+            if (operations.isEmpty() || !domainClassDescription.hasController()) {
                 continue;
             }
             String className = domainClassDescription.getClassName();

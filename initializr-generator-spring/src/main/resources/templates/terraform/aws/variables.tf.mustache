@@ -1,0 +1,21 @@
+variable "allowed_ips" {
+  description = "Who can open the application, as ranges of IP addresses. Set it in terraform.tfvars."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.allowed_ips) > 0
+    error_message = "Nobody could open the application. Add your address to allowed_ips in terraform.tfvars."
+  }
+}
+
+variable "copies" {
+  description = "How many copies of the application run at the same time.{{#caffeine}} Each has a cache of its own, so choose Redis for more than one.{{/caffeine}}"
+  type        = number
+  default     = 1
+}
+
+variable "protect_database" {
+  description = "Keeps the database from being deleted. Turn it off before you delete everything."
+  type        = bool
+  default     = true
+}

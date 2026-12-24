@@ -17,6 +17,7 @@
 package io.spring.initializr.web.project;
 
 import io.spring.initializr.generator.project.AssociationDescription;
+import io.spring.initializr.generator.project.CloudProvider;
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.LockingType;
 import org.springframework.util.StringUtils;
@@ -66,6 +67,8 @@ public class ProjectRequest {
     private boolean transactional;
 
     private LockingType locking = LockingType.NONE;
+
+    private CloudProvider cloud = CloudProvider.NONE;
 
     public List<DomainClassDescription> getDomainClassDescriptions() {
         return domainClassDescriptions;
@@ -216,5 +219,13 @@ public class ProjectRequest {
 
     public void setLocking(LockingType locking) {
         this.locking = locking;
+    }
+
+    public CloudProvider getCloud() {
+        return this.cloud;
+    }
+
+    public void setCloud(CloudProvider cloud) {
+        this.cloud = cloud;
     }
 }

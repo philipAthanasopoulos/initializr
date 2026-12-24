@@ -1,0 +1,65 @@
+# The password is made up here, and only kept in the Parameter Store of AWS: "ephemeral" and "_wo"
+# keep it out of the state of Terraform
+ephemeral "random_password" "database" {
+  length  = 32
+  special = false
+}
+
+resource "aws_ssm_parameter" "database_password" {
+  name             = "/${local.name}/database-password"
+  type             = "SecureString"
+  value_wo         = ephemeral.random_password.database.result
+  value_wo_version = 1
+}
+
+ephemeral "aws_ssm_parameter" "database_password" {
+  arn = aws_ssm_parameter.database_password.arn
+}
+
+resource "aws_db_subnet_group" "main" {
+  name       = local.name
+  subnet_ids = aws_subnet.private[*].id
+}
+
+resource "aws_db_instance" "main" {
+  identifier             = local.name
+  engine                 = "{{engine}}"
+  engine_version         = "{{engineVersion}}"
+  instance_class         = "db.t4g.micro"
+  allocated_storage      = 20
+  storage_type           = "gp3"
+  storage_encrypted      = true
+  db_name                = "app"
+  username               = "app"
+  password_wo            = ephemeral.aws_ssm_parameter.database_password.value
+  password_wo_version    = aws_ssm_parameter.database_password.value_wo_version
+  db_subnet_group_name   = aws_db_subnet_group.main.name
+  vpc_security_group_ids = [aws_security_group.data.id]
+
+  # In days. Lower it if your account doesn't allow this many
+  backup_retention_period = 7
+
+  # While this is on, AWS refuses to delete the database
+  deletion_protection = var.protect_database
+  skip_final_snapshot = true
+}
+{{#redis}}
+
+resource "aws_elasticache_subnet_group" "main" {
+  name       = local.name
+  subnet_ids = aws_subnet.private[*].id
+}
+
+resource "aws_elasticache_replication_group" "main" {
+  replication_group_id       = local.name
+  description                = "Cache of ${local.name}"
+  engine                     = "redis"
+  engine_version             = "7.1"
+  node_type                  = "cache.t4g.micro"
+  num_cache_clusters         = 1
+  subnet_group_name          = aws_elasticache_subnet_group.main.name
+  security_group_ids         = [aws_security_group.data.id]
+  at_rest_encryption_enabled = true
+  transit_encryption_enabled = true
+}
+{{/redis}}

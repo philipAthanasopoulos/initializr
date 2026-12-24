@@ -136,4 +136,10 @@ public interface ProjectDescription {
 	 */
 	LockingType getLocking();
 
+	/**
+	 * Return the cloud that the project gets Terraform files for.
+	 * @return the cloud, or {@link CloudProvider#NONE}
+	 */
+	CloudProvider getCloud();
+
 }

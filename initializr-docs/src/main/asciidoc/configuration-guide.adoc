@@ -475,6 +475,12 @@ update.
 * `PESSIMISTIC`: an update locks the record until it is done, and others wait for it. This
 turns on `transactional` as well.
 
+An entity with `generateGraphQlController` becomes part of a GraphQL API at `/graphql`, with a
+schema, a controller and the starter that they need. Links to entities without it are left out.
+The project also gets an `apollo-client` directory, with the queries for a front end that uses
+Apollo Client. GraphQL allows fewer names than Java, so an entity or a field that it can't have
+is answered with a `400`.
+
 The dependency `spring-ai-mcp-server` gives the project an MCP server, with tools for every
 entity that has a controller. `mcpOperations` of an entity limits them to the ones it
 lists: `GET_ALL`, `GET_BY_ID`, `CREATE`, `UPDATE` and `DELETE`. An empty list keeps the
@@ -485,6 +491,11 @@ With `data-jpa` and one of the dependencies `cache-caffeine` and `cache-redis`, 
 keeps the records that were read in a cache: in the memory of the application, or in Redis,
 where several copies of the application share them. With both, Redis is used. The
 settings of the cache are in the `application.properties` of the project.
+
+With `"cloud": "AWS"`, the project gets a `terraform` directory that sets it up on Amazon Web
+Services: the application in containers behind a load balancer, its database, and Redis with
+`cache-redis`. It needs one of the dependencies `postgresql`, `mysql` and `mariadb`. The
+`HELP.md` of the project tells how to use it.
 
 The build system must be defined with a `build` tag providing the name of the
 `BuildSystem` to use (e.g. `maven`, `gradle`).
