@@ -57,6 +57,13 @@ class ProjectGenerationControllerCustomRequestIntegrationTests extends AbstractI
 	}
 
 	@Test
+	void createProjectFromJsonWithCustomFlagEnabled() {
+		ProjectStructure project = projectFromArchive(
+				postProject("{ \"dependencies\": [\"web\"], \"customFlag\": true }").getBody());
+		assertThat(project).containsFiles("custom.txt");
+	}
+
+	@Test
 	void createProjectWithCustomFlagDisabled() {
 		ProjectStructure project = downloadZip("/starter.zip?dependencies=web&customFlag=false");
 		assertThat(project).doesNotContainFiles("custom.txt");

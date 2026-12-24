@@ -18,6 +18,7 @@ package io.spring.initializr.web.controller;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -29,6 +30,14 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.MapperFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import io.spring.initializr.generator.buildsystem.BuildSystem;
 import io.spring.initializr.generator.buildsystem.maven.MavenBuildSystem;
 import io.spring.initializr.generator.project.ProjectDescription;
@@ -38,7 +47,6 @@ import io.spring.initializr.web.project.InvalidProjectRequestException;
 import io.spring.initializr.web.project.ProjectGenerationInvoker;
 import io.spring.initializr.web.project.ProjectGenerationResult;
 import io.spring.initializr.web.project.ProjectRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.compress.archivers.ArchiveEntry;
 import org.apache.commons.compress.archivers.ArchiveOutputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -51,6 +59,7 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
@@ -66,6 +75,14 @@ import org.springframework.web.bind.annotation.*;
 public abstract class ProjectGenerationController<R extends ProjectRequest> {
 
 	private static final Log logger = LogFactory.getLog(ProjectGenerationController.class);
+
+	// A null counts as left out, so it keeps the default. Without setters from getters,
+	// clients can't write into the headers that WebProjectRequest collects.
+	private static final ObjectMapper objectMapper = JsonMapper.builder()
+		.disable(MapperFeature.USE_GETTERS_AS_SETTERS)
+		.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+		.defaultSetterInfo(JsonSetter.Value.construct(Nulls.SKIP, Nulls.SKIP))
+		.build();
 
 	private final InitializrMetadataProvider metadataProvider;
 
@@ -98,10 +115,13 @@ public abstract class ProjectGenerationController<R extends ProjectRequest> {
 		return this.metadataProvider.get();
 	}
 
+	// Not with sendError: Spring Boot leaves the message out of its error responses.
 	@ExceptionHandler
-	public void invalidProjectRequest(HttpServletResponse response, InvalidProjectRequestException ex)
-			throws IOException {
-		response.sendError(HttpStatus.BAD_REQUEST.value(), ex.getMessage());
+	public ResponseEntity<Map<String, Object>> invalidProjectRequest(InvalidProjectRequestException ex) {
+		HttpStatus status = HttpStatus.BAD_REQUEST;
+		return ResponseEntity.status(status)
+			.contentType(MediaType.APPLICATION_JSON)
+			.body(Map.of("status", status.value(), "error", status.getReasonPhrase(), "message", ex.getMessage()));
 	}
 
 	@RequestMapping(path = { "/pom", "/pom.xml" }, method = { RequestMethod.GET, RequestMethod.POST })
@@ -118,8 +138,47 @@ public abstract class ProjectGenerationController<R extends ProjectRequest> {
 		return createResponseEntity(gradleBuild, "application/octet-stream", "build.gradle");
 	}
 
+	/**
+	 * Generate a project from its description in JSON. What the description leaves out
+	 * gets the defaults of the metadata.
+	 * @param headers the headers of the request
+	 * @param description the JSON description, with the properties of the
+	 * {@link ProjectRequest} type
+	 * @return the project as a zip archive
+	 * @throws IOException if the request can't be read or the archive can't be written
+	 */
+	@PostMapping(path = "/projects", consumes = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<byte[]> project(@RequestHeader Map<String, String> headers, InputStream description)
+			throws IOException {
+		R request = projectRequest(headers);
+		try {
+			JsonNode json = objectMapper.readTree(description);
+			// Jackson ignores anything else when it updates an object.
+			if (!json.isObject()) {
+				throw new InvalidProjectRequestException("Invalid project description: expected a JSON object");
+			}
+			objectMapper.readerForUpdating(request).readValue(json);
+		}
+		catch (JsonProcessingException ex) {
+			throw new InvalidProjectRequestException("Invalid project description: " + ex.getOriginalMessage());
+		}
+		return createZip(request);
+	}
+
+	/**
+	 * Generate a zip archive from request parameters.
+	 * @param request the request bound from the parameters
+	 * @return the project as a zip archive
+	 * @throws IOException if the archive can't be written
+	 * @deprecated in favor of {@link #project(Map, InputStream)}
+	 */
+	@Deprecated
 	@RequestMapping(path = "/starter.zip", method = { RequestMethod.GET, RequestMethod.POST })
 	public ResponseEntity<byte[]> springZip(R request) throws IOException {
+		return createZip(request);
+	}
+
+	private ResponseEntity<byte[]> createZip(R request) throws IOException {
 		ProjectGenerationResult result = this.projectGenerationInvoker.invokeProjectStructureGeneration(request);
 		Path archive = createArchive(result, "zip", ZipArchiveOutputStream::new, ZipArchiveEntry::new,
 				ZipArchiveEntry::setUnixMode);
@@ -127,6 +186,14 @@ public abstract class ProjectGenerationController<R extends ProjectRequest> {
 				generateFileName(result.getProjectDescription().getArtifactId(), "zip"), "application/zip");
 	}
 
+	/**
+	 * Generate a tgz archive from request parameters.
+	 * @param request the request bound from the parameters
+	 * @return the project as a tgz archive
+	 * @throws IOException if the archive can't be written
+	 * @deprecated in favor of {@link #project(Map, InputStream)}
+	 */
+	@Deprecated
 	@RequestMapping(path = "/starter.tgz", method = { RequestMethod.GET, RequestMethod.POST },
 			produces = "application/x-compress")
 	public ResponseEntity<byte[]> springTgz(R request) throws IOException {

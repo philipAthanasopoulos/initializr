@@ -72,7 +72,8 @@ public class MockMvcClientHttpRequestFactory implements ClientHttpRequestFactory
 					requestBuilder.headers(getHeaders());
 					MockHttpServletResponse servletResponse = actions(requestBuilder).andReturn().getResponse();
 					HttpStatus status = HttpStatus.valueOf(servletResponse.getStatus());
-					if (status.value() >= 400) {
+					// Like a container, which only does this if there is no body yet
+					if (status.value() >= 400 && servletResponse.getContentAsByteArray().length == 0) {
 						requestBuilder = request(HttpMethod.GET, "/error")
 							.requestAttr(RequestDispatcher.ERROR_STATUS_CODE, status.value())
 							.requestAttr(RequestDispatcher.ERROR_REQUEST_URI, uri.toString());

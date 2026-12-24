@@ -211,6 +211,12 @@ public abstract class AbstractInitializrIntegrationTests {
 		return this.restTemplate.getForEntity(createUrl(context), byte[].class);
 	}
 
+	protected ResponseEntity<byte[]> postProject(String json) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		return this.restTemplate.postForEntity(createUrl("/projects"), new HttpEntity<>(json, headers), byte[].class);
+	}
+
 	protected ResponseEntity<String> invokeHome(String userAgentHeader, String... acceptHeaders) {
 		return execute("/", String.class, userAgentHeader, acceptHeaders);
 	}

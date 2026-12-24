@@ -411,12 +411,51 @@ The available project types mostly define the structure of the generated project
 build system. Once a project type is selected, the related action is invoked to generate
 the project.
 
-By default, Spring Initializr exposes the following resources (all accessed via HTTP GET):
+By default, Spring Initializr exposes the following resources:
 
-* `/pom.xml` generate a Maven `pom.xml`
-* `/build.gradle` generate a Gradle build
-* `/starter.zip` generate a complete project structure archived in a zip
-* `/starter.tgz` generate a complete project structure archived in a tgz
+* `POST /projects` generate a complete project structure archived in a zip, from a JSON
+description of the project
+* `GET /pom.xml` generate a Maven `pom.xml`
+* `GET /build.gradle` generate a Gradle build
+* `GET /starter.zip` and `GET /starter.tgz` generate a complete project structure from
+request parameters. Both are deprecated in favor of `/projects`
+
+The description can also hold entities and the relationships between them. What it leaves
+out gets the defaults of the metadata, and an invalid description is answered with a `400`:
+
+[source,json,indent=0]
+----
+	{
+	  "type": "maven-project",
+	  "artifactId": "library",
+	  "dependencies": ["web", "data-jpa"],
+	  "domainClassDescriptions": [
+	    {
+	      "className": "Author",
+	      "fields": [
+	        { "fieldName": "id", "classType": "java.lang.Long" },
+	        { "fieldName": "name", "classType": "java.lang.String" }
+	      ],
+	      "generateRestController": true,
+	      "generateFrontendController": false,
+	      "useLombok": false
+	    },
+	    {
+	      "className": "Book",
+	      "fields": [{ "fieldName": "id", "classType": "java.lang.Long" }]
+	    }
+	  ],
+	  "associationDescriptions": [
+	    {
+	      "firstClassName": "Author",
+	      "associationType": "ONE_TO_MANY",
+	      "secondClassName": "Book"
+	    }
+	  ]
+	}
+----
+
+`associationType` is one of `ONE_TO_ONE`, `ONE_TO_MANY`, `MANY_TO_ONE` and `MANY_TO_MANY`.
 
 The build system must be defined with a `build` tag providing the name of the
 `BuildSystem` to use (e.g. `maven`, `gradle`).
@@ -865,8 +904,9 @@ those two ids are displayed in the capabilities of the service):
 
 [source]
 ----
-$ curl -G http://localhost:8080/starter.zip -d dependencies=web,devtools \
-           -d bootVersion=2.3.5.RELEASE -o my-project.zip
+$ curl http://localhost:8080/projects -H 'Content-Type: application/json' \
+           -d '{"dependencies": ["web", "devtools"], "bootVersion": "2.3.5.RELEASE"}' \
+           -o my-project.zip
 ----
 
 If you extract `my-project.zip`, you'll notice a few differences compared to what happens
@@ -881,8 +921,8 @@ The exact same project can be generated using the `http` command as well:
 
 [source]
 ----
-$ http https://localhost:8080/starter.zip dependencies==web,devtools \
-           bootVersion==2.3.5.RELEASE -d
+$ http http://localhost:8080/projects dependencies:='["web", "devtools"]' \
+           bootVersion=2.3.5.RELEASE -d
 ----
 
 NOTE: `HTTPie` reads the same hint as the browser so it will store a `demo.zip` file in

@@ -40,7 +40,7 @@ class CommandLineExampleIntegrationTests extends AbstractInitializrControllerInt
 
 	@Test
 	void generateDefaultProject() {
-		ProjectStructure project = downloadZip("/starter.zip");
+		ProjectStructure project = projectFromArchive(postProject("{}").getBody());
 		assertDefaultProject(project);
 		assertDoesNotHaveWebResources(project);
 		assertThat(project).mavenBuild()
@@ -51,7 +51,8 @@ class CommandLineExampleIntegrationTests extends AbstractInitializrControllerInt
 
 	@Test
 	void generateWebProjectWithJava8() {
-		ProjectStructure project = downloadZip("/starter.zip?dependencies=web&javaVersion=1.8");
+		ProjectStructure project = projectFromArchive(
+				postProject("{ \"dependencies\": [\"web\"], \"javaVersion\": \"1.8\" }").getBody());
 		assertDefaultProject(project);
 		assertHasWebResources(project);
 		assertThat(project).mavenBuild()
@@ -63,8 +64,8 @@ class CommandLineExampleIntegrationTests extends AbstractInitializrControllerInt
 
 	@Test
 	void generateWebDataJpaGradleProject() {
-		ProjectStructure project = downloadTgz(
-				"/starter.tgz?dependencies=web,data-jpa&type=gradle-project&baseDir=my-dir")
+		ProjectStructure project = projectFromArchive(postProject("""
+				{ "dependencies": ["web", "data-jpa"], "type": "gradle-project", "baseDir": "my-dir" }""").getBody())
 			.resolveModule("my-dir");
 		assertHasWebResources(project);
 		assertThat(project).groovyDslGradleBuild()

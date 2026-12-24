@@ -22,6 +22,8 @@ import io.spring.initializr.web.AbstractInitializrControllerIntegrationTests;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -54,6 +56,65 @@ class ProjectGenerationControllerIntegrationTests extends AbstractInitializrCont
 			.hasDependency(Dependency.createSpringBootStarter("data-jpa"))
 			.hasDependency(Dependency.createSpringBootStarter("test", Dependency.SCOPE_TEST));
 
+	}
+
+	@Test
+	void projectFromJson() {
+		ResponseEntity<byte[]> entity = postProject("""
+				{
+				  "artifactId": "library",
+				  "javaVersion": null,
+				  "dependencies": ["web", "jpa"],
+				  "parameters": { "user-agent": "made up" },
+				  "domainClassDescriptions": [
+				    { "className": "Author", "generateRestController": true,
+				      "fields": [{ "fieldName": "id", "classType": "java.lang.Long", "type": "ignored" }] },
+				    { "className": "Book",
+				      "fields": [{ "fieldName": "id", "classType": "java.lang.Long" }] }
+				  ],
+				  "associationDescriptions": [
+				    { "firstClassName": "Author", "associationType": "ONE_TO_MANY", "secondClassName": "Book" }
+				  ]
+				}""");
+		assertArchiveResponseHeaders(entity, MediaType.valueOf("application/zip"), "library.zip");
+		ProjectStructure project = projectFromArchive(entity.getBody());
+		String sources = "src/main/java/com/example/library/";
+		assertThat(project).containsFiles(sources + "controllers/api/AuthorController.java");
+		assertThat(project).textFile(sources + "domain/Author.java").contains("@OneToMany(mappedBy = \"author\")");
+		// Left out or null, so these are the defaults of the metadata.
+		assertThat(project).mavenBuild()
+			.hasGroupId("com.example")
+			.hasProperty("java.version", "1.8")
+			.hasDependency(Dependency.createSpringBootStarter("web"))
+			.hasDependency(Dependency.createSpringBootStarter("data-jpa"));
+	}
+
+	@Test
+	void projectFromJsonWithOldAssociationName() {
+		String entity = "{ 'className': '%s', 'fields': [{ 'fieldName': 'id', 'classType': 'java.lang.Long' }] }";
+		ProjectStructure project = projectFromArchive(postProject(("{ 'dependencies': ['jpa'], "
+				+ "'domainClassDescriptions': [" + entity.formatted("Author") + ", " + entity.formatted("Book") + "], "
+				+ "'associationDescriptions': [{ 'firstClassName': 'Author', 'assotiationType': 'ONE_TO_MANY', "
+				+ "'secondClassName': 'Book' }] }")
+			.replace('\'', '"')).getBody());
+		assertThat(project).textFile("src/main/java/com/example/demo/domain/Book.java").contains("@ManyToOne");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "[]", "null", "{ \"dependencies\": [\"nope\"] }",
+			"{ \"associationDescriptions\": [{ \"associationType\": \"NOPE\" }] }",
+			"{ \"domainClassDescriptions\": [{ \"fields\": [] }] }" })
+	void projectFromInvalidJsonIsABadRequest(String json) {
+		assertThatExceptionOfType(HttpClientErrorException.class).isThrownBy(() -> postProject(json))
+			.satisfies((ex) -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+	}
+
+	@Test
+	void invalidRequestSaysWhatIsWrong() {
+		assertThatExceptionOfType(HttpClientErrorException.class)
+			.isThrownBy(() -> postProject("{ \"dependencies\": [\"nope\"] }"))
+			.satisfies((ex) -> assertThat(parseJson(ex.getResponseBodyAsString()).get("message").asText())
+				.isEqualTo("Unknown dependency 'nope' check project metadata"));
 	}
 
 	@Test

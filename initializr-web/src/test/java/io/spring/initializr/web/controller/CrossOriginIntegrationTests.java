@@ -19,6 +19,7 @@ package io.spring.initializr.web.controller;
 import java.net.URI;
 
 import io.spring.initializr.web.AbstractFullStackInitializrIntegrationTests;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -51,6 +52,18 @@ class CrossOriginIntegrationTests extends AbstractFullStackInitializrIntegration
 			assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo(origin);
 		}
 		assertThat(get(path, "https://other.example").getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+	}
+
+	@Test
+	void browsersMayPostJson() {
+		ResponseEntity<Void> response = this.rest.exchange(RequestEntity.options(URI.create(createUrl("/projects")))
+			.header("Origin", "https://one.example")
+			.header("Access-Control-Request-Method", "POST")
+			.header("Access-Control-Request-Headers", "content-type")
+			.build(), Void.class);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(response.getHeaders().getAccessControlAllowOrigin()).isEqualTo("https://one.example");
+		assertThat(response.getHeaders().getAccessControlAllowHeaders()).containsExactly("content-type");
 	}
 
 	private ResponseEntity<byte[]> get(String path, String origin) {
