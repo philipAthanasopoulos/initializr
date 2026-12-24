@@ -42,12 +42,15 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
     public void contribute(Path projectRoot) throws IOException {
         S sourceCode = this.sourceFactory.get();
 
-        for (DomainClassDescription domainClassDescription : domainClassDescriptions) {
-            generateDomainClasses(domainClassDescription, sourceCode);
+        List<String> classNames = domainClassDescriptions.stream().map(DomainClassDescription::getClassName).toList();
+        for (AssociationDescription association : this.description.getAssotiationDescriptions()) {
+            if (!classNames.contains(association.getFirstClassName()) || !classNames.contains(association.getSecondClassName())) {
+                throw new IllegalArgumentException("Compilation unit not found");
+            }
         }
 
-        for (AssociationDescription associationDescription : this.description.getAssotiationDescriptions()) {
-            generateAssociationFields(associationDescription, sourceCode);
+        for (DomainClassDescription domainClassDescription : domainClassDescriptions) {
+            generateDomainClasses(domainClassDescription, sourceCode);
         }
 
         this.sourceCodeWriter.writeTo(
@@ -56,97 +59,30 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
         );
     }
 
-    private void generateAssociationFields(AssociationDescription associationDescription, S sourceCode) {
-        JavaCompilationUnit firstCompilationUnit = (JavaCompilationUnit) sourceCode.getCompilationUnits().stream()
-                .filter(unit -> unit.getName().equals(associationDescription.getFirstClassName()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Compilation unit not found"));
-        JavaTypeDeclaration firstTypeDeclaration = firstCompilationUnit.getTypeDeclarations().get(0);
-
-        JavaCompilationUnit secondCompilationUnit = (JavaCompilationUnit) sourceCode.getCompilationUnits().stream()
-                .filter(unit -> unit.getName().equals(associationDescription.getSecondClassName()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Compilation unit not found"));
-        JavaTypeDeclaration secondTypeDeclaration = secondCompilationUnit.getTypeDeclarations().get(0);
-
-        JavaFieldDeclaration firstField;
-        JavaFieldDeclaration secondField;
-
-        switch (associationDescription.getAssotiationType()) {
-            // For one to one associations, the second class will hold the foreign key
-            case ONE_TO_ONE -> {
-                firstField = JavaFieldDeclaration
-                        .field(secondTypeDeclaration.getName().toLowerCase())
-                        .modifiers(PRIVATE)
-                        .returning(secondTypeDeclaration.getName());
-                firstField.annotations().add(ClassName.of("jakarta.persistence.OneToOne"));
-                firstField.annotations().add(ClassName.of("jakarta.persistence.JoinColumn"), builder -> builder.set("name", secondTypeDeclaration.getName().toLowerCase() + "_id"));
-                firstTypeDeclaration.addFieldDeclaration(firstField);
-
-                secondField = JavaFieldDeclaration
-                        .field(firstTypeDeclaration.getName().toLowerCase())
-                        .modifiers(PRIVATE)
-                        .returning(firstTypeDeclaration.getName());
-                secondField.annotations().add(ClassName.of("jakarta.persistence.OneToOne"), builder -> builder.set("mappedBy", secondTypeDeclaration.getName().toLowerCase()));
-                secondTypeDeclaration.addFieldDeclaration(secondField);
+    private void generateAssociationFields(DomainClassDescription domainClassDescription, JavaTypeDeclaration domainClassTypeDeclaration) {
+        // Only then is Jackson there
+        boolean isWrittenAsJson = this.domainClassDescriptions.stream().anyMatch(DomainClassDescription::isGenerateRestController);
+        for (AssociationField association : getAssociationFields(domainClassDescription)) {
+            JavaFieldDeclaration.Builder builder = JavaFieldDeclaration.field(association.name()).modifiers(PRIVATE);
+            JavaFieldDeclaration field = association.many()
+                    ? builder.returnGenerics(association.type()).returning("java.util.List")
+                    : builder.returning(association.type());
+            field.annotations().add(ClassName.of("jakarta.persistence." + association.relation()), annotation -> {
+                if (!association.isOwner()) annotation.set("mappedBy", association.mappedBy());
+            });
+            if (association.isOwner() && !association.many()) {
+                field.annotations().add(ClassName.of("jakarta.persistence.JoinColumn"), annotation -> annotation.set("name", association.joinColumn()));
             }
-            case ONE_TO_MANY -> {
-                firstField = JavaFieldDeclaration
-                        .field(plural(secondTypeDeclaration.getName().toLowerCase()))
-                        .returnGenerics(secondTypeDeclaration.getName())
-                        .modifiers(PRIVATE)
-                        .returning("java.util.List");
-
-                firstField.annotations().add(ClassName.of("jakarta.persistence.OneToMany"), builder -> builder.set("mappedBy", firstTypeDeclaration.getName().toLowerCase()));
-                firstTypeDeclaration.addFieldDeclaration(firstField);
-
-                secondField = JavaFieldDeclaration
-                        .field(firstTypeDeclaration.getName().toLowerCase())
-                        .modifiers(PRIVATE)
-                        .returning(firstTypeDeclaration.getName());
-                secondField.annotations().add(ClassName.of("jakarta.persistence.ManyToOne"));
-                secondField.annotations().add(ClassName.of("jakarta.persistence.JoinColumn"), builder -> builder.set("name", firstTypeDeclaration.getName().toLowerCase() + "_id"));
-                secondTypeDeclaration.addFieldDeclaration(secondField);
+            // Without this, the two entities would be written inside each other without end
+            if (!association.isOwner() && isWrittenAsJson) {
+                field.annotations().add(ClassName.of("com.fasterxml.jackson.annotation.JsonIgnore"));
             }
-            case MANY_TO_ONE -> {
-                firstField = JavaFieldDeclaration
-                        .field(secondTypeDeclaration.getName().toLowerCase())
-                        .modifiers(PRIVATE)
-                        .returning(secondTypeDeclaration.getName());
-
-                firstField.annotations().add(ClassName.of("jakarta.persistence.ManyToOne"));
-                firstField.annotations().add(ClassName.of("jakarta.persistence.JoinColumn"), builder -> builder.set("name", secondTypeDeclaration.getName().toLowerCase() + "_id"));
-
-                firstTypeDeclaration.addFieldDeclaration(firstField);
-
-                secondField = JavaFieldDeclaration
-                        .field(plural(firstTypeDeclaration.getName().toLowerCase()))
-                        .returnGenerics(firstTypeDeclaration.getName())
-                        .modifiers(PRIVATE)
-                        .returning("java.util.List");
-                secondField.annotations().add(ClassName.of("jakarta.persistence.OneToMany"), builder -> builder.set("mappedBy", secondTypeDeclaration.getName().toLowerCase()));
-
-                secondTypeDeclaration.addFieldDeclaration(secondField);
-            }
-            case MANY_TO_MANY -> {
-                firstField = JavaFieldDeclaration
-                        .field(plural(secondTypeDeclaration.getName().toLowerCase()))
-                        .returnGenerics(secondTypeDeclaration.getName())
-                        .modifiers(PRIVATE)
-                        .returning("java.util.List");
-                firstField.annotations().add(ClassName.of("jakarta.persistence.ManyToMany"));
-                firstTypeDeclaration.addFieldDeclaration(firstField);
-
-                secondField = JavaFieldDeclaration
-                        .field(plural(firstTypeDeclaration.getName().toLowerCase()))
-                        .returnGenerics(firstTypeDeclaration.getName())
-                        .modifiers(PRIVATE)
-                        .returning("java.util.List");
-                // Without this, both sides would get a join table of their own
-                secondField.annotations().add(ClassName.of("jakarta.persistence.ManyToMany"), builder -> builder.set("mappedBy", plural(secondTypeDeclaration.getName().toLowerCase())));
-                secondTypeDeclaration.addFieldDeclaration(secondField);
-            }
+            domainClassTypeDeclaration.addFieldDeclaration(field);
         }
+    }
+
+    private List<AssociationField> getAssociationFields(DomainClassDescription domainClassDescription) {
+        return AssociationField.of(domainClassDescription.getClassName(), this.description.getAssotiationDescriptions());
     }
 
     private void generateDomainClasses(DomainClassDescription domainClassDescription, S sourceCode) {
@@ -158,9 +94,16 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
                 (annotation) -> annotation.add("name", plural(domainClassDescription.getClassName().toLowerCase())));
 
         generateFields(domainClassDescription, domainClassTypeDeclaration);
+        generateAssociationFields(domainClassDescription, domainClassTypeDeclaration);
 
         if (domainClassDescription.isUseLombok()) {
-            domainClassTypeDeclaration.annotations().add(ClassName.of("lombok.Data"));
+            // Not @Data, because its methods follow the associations in circles
+            domainClassTypeDeclaration.annotations().add(ClassName.of("lombok.Getter"));
+            domainClassTypeDeclaration.annotations().add(ClassName.of("lombok.Setter"));
+            String[] associations = getAssociationFields(domainClassDescription).stream().map(AssociationField::name).toArray(String[]::new);
+            domainClassTypeDeclaration.annotations().add(ClassName.of("lombok.ToString"), annotation -> {
+                if (associations.length > 0) annotation.set("exclude", (Object[]) associations);
+            });
         } else {
             generateNoArgsConstructor(domainClassTypeDeclaration);
             generateGetters(domainClassDescription, domainClassTypeDeclaration);
@@ -201,96 +144,26 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
             domainClassTypeDeclaration.addMethodDeclaration(fieldGetter);
         }
 
-        //association getters
-        this.description.getAssotiationDescriptions().stream().filter(association -> {
-            String firstAssociationName = association.getFirstClassName();
-            String secondAssociationName = association.getSecondClassName();
-            String currentDomainName = domainClassDescription.getClassName();
-            return firstAssociationName.equals(currentDomainName) || secondAssociationName.equals(currentDomainName);
-        }).forEach(association -> {
-            String first = association.getFirstClassName();
-            String second = association.getSecondClassName();
-            String current = domainClassDescription.getClassName();
-            if (first.equals(current)) {
-                switch (association.getAssotiationType()) {
-                    case ONE_TO_ONE, MANY_TO_ONE -> {
-                        String fieldName = second.toLowerCase();
-                        CodeBlock code = CodeBlock.ofStatement("return this.$L", fieldName);
-                        JavaMethodDeclaration getter = JavaMethodDeclaration
-                                .method("get" + capitalize(fieldName))
-                                .modifiers(PUBLIC)
-                                .returning(second)
-                                .body(code);
-                        domainClassTypeDeclaration.addMethodDeclaration(getter);
-
-                        JavaMethodDeclaration setter = JavaMethodDeclaration
-                                .method("set" + capitalize(fieldName))
-                                .modifiers(PUBLIC)
-                                .returning("void")
-                                .parameters(Parameter.of(fieldName, second))
-                                .body(CodeBlock.ofStatement("this.$L = $L", fieldName, fieldName));
-                        domainClassTypeDeclaration.addMethodDeclaration(setter);
-                    }
-                    case ONE_TO_MANY, MANY_TO_MANY -> {
-                        String fieldName = plural(second.toLowerCase());
-                        CodeBlock code = CodeBlock.ofStatement("return this.$L", fieldName);
-                        JavaMethodDeclaration getter = JavaMethodDeclaration
-                                .method("get" + capitalize(fieldName))
-                                .modifiers(PUBLIC)
-                                .returning("java.util.List")
-                                .body(code);
-                        domainClassTypeDeclaration.addMethodDeclaration(getter);
-
-                        JavaMethodDeclaration setter = JavaMethodDeclaration
-                                .method("set" + capitalize(fieldName))
-                                .modifiers(PUBLIC)
-                                .returning("void")
-                                .parameters(Parameter.of(fieldName, "java.util.List", List.of(second)))
-                                .body(CodeBlock.ofStatement("this.$L = $L", fieldName, fieldName));
-                        domainClassTypeDeclaration.addMethodDeclaration(setter);
-                    }
-                }
-            } else if (second.equals(current)) {
-                switch (association.getAssotiationType()) {
-                    case ONE_TO_ONE, ONE_TO_MANY -> {
-                        String fieldName = first.toLowerCase();
-                        CodeBlock code = CodeBlock.ofStatement("return this.$L", fieldName);
-                        JavaMethodDeclaration getter = JavaMethodDeclaration
-                                .method("get" + capitalize(fieldName))
-                                .modifiers(PUBLIC)
-                                .returning(first)
-                                .body(code);
-                        domainClassTypeDeclaration.addMethodDeclaration(getter);
-
-                        JavaMethodDeclaration setter = JavaMethodDeclaration
-                                .method("set" + capitalize(fieldName))
-                                .modifiers(PUBLIC)
-                                .returning("void")
-                                .parameters(Parameter.of(fieldName, first))
-                                .body(CodeBlock.ofStatement("this.$L = $L", fieldName, fieldName));
-                        domainClassTypeDeclaration.addMethodDeclaration(setter);
-                    }
-                    case MANY_TO_ONE, MANY_TO_MANY -> {
-                        String fieldName = plural(first.toLowerCase());
-                        CodeBlock code = CodeBlock.ofStatement("return this.$L", fieldName);
-                        JavaMethodDeclaration getter = JavaMethodDeclaration
-                                .method("get" + capitalize(fieldName))
-                                .modifiers(PUBLIC)
-                                .returning("java.util.List")
-                                .body(code);
-                        domainClassTypeDeclaration.addMethodDeclaration(getter);
-
-                        JavaMethodDeclaration setter = JavaMethodDeclaration
-                                .method("set" + capitalize(fieldName))
-                                .modifiers(PUBLIC)
-                                .returning("void")
-                                .parameters(Parameter.of(fieldName, "java.util.List", List.of(first)))
-                                .body(CodeBlock.ofStatement("this.$L = $L", fieldName, fieldName));
-                        domainClassTypeDeclaration.addMethodDeclaration(setter);
-                    }
-                }
+        for (AssociationField association : getAssociationFields(domainClassDescription)) {
+            String name = association.name();
+            JavaMethodDeclaration.Builder getter = JavaMethodDeclaration.method("get" + capitalize(name)).modifiers(PUBLIC);
+            if (association.many()) {
+                getter.returning("java.util.List").returnGenerics(association.type());
+            } else {
+                getter.returning(association.type());
             }
-        });
+            domainClassTypeDeclaration.addMethodDeclaration(getter.body(CodeBlock.ofStatement("return this.$L", name)));
+
+            JavaMethodDeclaration setter = JavaMethodDeclaration
+                    .method("set" + capitalize(name))
+                    .modifiers(PUBLIC)
+                    .returning("void")
+                    .parameters(association.many()
+                            ? Parameter.of(name, "java.util.List", List.of(association.type()))
+                            : Parameter.of(name, association.type()))
+                    .body(CodeBlock.ofStatement("this.$L = $L", name, name));
+            domainClassTypeDeclaration.addMethodDeclaration(setter);
+        }
     }
 
     private void generateFields(DomainClassDescription domainClassDescription, JavaTypeDeclaration domainClassTypeDeclaration) {

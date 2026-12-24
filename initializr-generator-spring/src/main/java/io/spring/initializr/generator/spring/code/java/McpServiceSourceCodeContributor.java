@@ -13,7 +13,6 @@ import org.springframework.util.StringUtils;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Supplier;
 
 import static java.lang.reflect.Modifier.*;
@@ -118,35 +117,12 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
 
     private void addDeleteEntityByIdMethod(DomainClassDescription domainClassDescription, JavaTypeDeclaration mcpServiceTypeDeclaration) {
         String domainClassName = domainClassDescription.getClassName();
-        CodeBlock code = CodeBlock.of(
-                """
-                        $T<$T> $L = $T.ofNullable($LService.get$LById(id));
-                        if ($L.isPresent()) {
-                            if ($L.get().get$L().equals($L)) {
-                                $LService.delete$LById(id);
-                                return \"$L deleted successfully\";
-                            } else {
-                                return \"$L details do not match\";
-                            }
-                        } else {
-                            return \"$L not found\";
-                        }
-                        """,
-                Optional.class,
-                getDomainClass(domainClassDescription),
-                "optional" + domainClassName,
-                Optional.class,
-                domainClassName.toLowerCase(),
-                domainClassName,
-                "optional" + domainClassName,
-                "optional" + domainClassName,
-                StringUtils.capitalize(domainClassDescription.getPrimaryKeyField().getFieldName()),
-                domainClassDescription.getPrimaryKeyField().getFieldName(),
-                domainClassName.toLowerCase(),
-                domainClassName,
-                domainClassName,
-                domainClassName,
-                domainClassName);
+        // Getting it first fails for an id that does not exist
+        CodeBlock code = CodeBlock.builder()
+                .addStatement("$LService.get$LById(id)", domainClassName.toLowerCase(), domainClassName)
+                .addStatement("$LService.delete$LById(id)", domainClassName.toLowerCase(), domainClassName)
+                .addStatement("return $S", domainClassName + " deleted successfully")
+                .build();
         JavaMethodDeclaration deleteEntityMethodDeclaration = JavaMethodDeclaration
                 .method("delete" + domainClassDescription.getClassName() + "ById")
                 .modifiers(PUBLIC)
@@ -168,7 +144,7 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
         String domainClassName = domainClassDescription.getClassName();
 
         String entityArgumentsSetCodeBlock = domainClassDescription.getFields().stream()
-                .skip(1)
+                .filter(field -> field != domainClassDescription.getPrimaryKeyField())
                 .map(field -> domainClassName.toLowerCase() + ".set" + StringUtils.capitalize(field.getFieldName()) + "(" + field.getFieldName() + ");")
                 .reduce("", (a, b) -> a + b + "\n");
 
@@ -193,7 +169,7 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
                 .modifiers(PUBLIC)
                 .returning("String")
                 .parameters(domainClassDescription.getFields().stream()
-                        .skip(1)
+                        .filter(field -> field != domainClassDescription.getPrimaryKeyField())
                         .map(
                                 field -> Parameter.builder(field.getFieldName())
                                         .type(field.getClassType())

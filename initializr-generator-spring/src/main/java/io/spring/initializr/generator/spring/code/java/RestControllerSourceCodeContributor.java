@@ -173,7 +173,7 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
                                 .build()
                 )
                 .body(code);
-        getEntityByIdMethodDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.PutMapping"),
+        getEntityByIdMethodDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.PatchMapping"),
                 (annotation) -> annotation.add("value", "/{id}"));
         restControllerTypeDeclaration.addMethodDeclaration(getEntityByIdMethodDeclaration);
     }

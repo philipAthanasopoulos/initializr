@@ -29,10 +29,19 @@ public class AssociationDescription {
         this.secondClassName = secondClassName;
     }
 
-    public AssociationType getAssotiationType() {
+    public AssociationType getAssociationType() {
         return associationType;
     }
 
+    public void setAssociationType(AssociationType associationType) {
+        this.associationType = associationType;
+    }
+
+    /**
+     * Keeps requests with the old, misspelled name working.
+     * @deprecated in favor of {@link #setAssociationType(AssociationType)}
+     */
+    @Deprecated
     public void setAssotiationType(AssociationType associationType) {
         this.associationType = associationType;
     }

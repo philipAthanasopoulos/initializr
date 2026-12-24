@@ -110,7 +110,20 @@ public final class CodeBlock {
 				}
 				case "$]" -> writer.println(options.statementSeparator());
 				case "$$" -> writer.print("$");
-				default -> writer.print(part);
+				default -> writeLines(writer, part);
+			}
+		}
+	}
+
+	// The writer only indents the lines that it ends itself
+	private static void writeLines(IndentingWriter writer, String part) {
+		String[] lines = part.split("\n", -1);
+		for (int i = 0; i < lines.length; i++) {
+			if (i > 0) {
+				writer.println();
+			}
+			if (!lines[i].isEmpty()) {
+				writer.print(lines[i]);
 			}
 		}
 	}

@@ -5,7 +5,6 @@ import io.spring.initializr.generator.language.java.JavaCompilationUnit;
 import io.spring.initializr.generator.language.java.JavaFieldDeclaration;
 import io.spring.initializr.generator.language.java.JavaMethodDeclaration;
 import io.spring.initializr.generator.language.java.JavaTypeDeclaration;
-import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.FieldDescription;
 import io.spring.initializr.generator.project.ProjectDescription;
@@ -17,11 +16,15 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static java.lang.reflect.Modifier.*;
 import static org.atteo.evo.inflector.English.plural;
 
 public class ServiceSourceCodeContributor<T extends TypeDeclaration, C extends CompilationUnit<T>, S extends SourceCode<T, C>> implements ProjectContributor {
+
+    private static final ClassName RESPONSE_STATUS_EXCEPTION = ClassName.of("org.springframework.web.server.ResponseStatusException");
+    private static final ClassName HTTP_STATUS = ClassName.of("org.springframework.http.HttpStatus");
 
     public List<DomainClassDescription> getDomainClassDescriptions() {
         return domainClassDescriptions;
@@ -62,7 +65,7 @@ public class ServiceSourceCodeContributor<T extends TypeDeclaration, C extends C
                 addFindAllMethod(domainClassDescription, repositoryFieldDeclaration, serviceTypeDeclaration);
                 addGetByIdMethod(domainClassDescription, repositoryFieldDeclaration, serviceTypeDeclaration);
                 addSaveMethod(domainClassDescription, repositoryFieldDeclaration, serviceTypeDeclaration);
-                addPutMethod(domainClassDescription, repositoryFieldDeclaration, serviceTypeDeclaration);
+                addUpdateMethod(domainClassDescription, repositoryFieldDeclaration, serviceTypeDeclaration);
                 addDeleteByIdMethod(domainClassDescription, repositoryFieldDeclaration, serviceTypeDeclaration);
             }
         }
@@ -105,7 +108,8 @@ public class ServiceSourceCodeContributor<T extends TypeDeclaration, C extends C
 
 
     private void addGetByIdMethod(DomainClassDescription domainClassDescription, JavaFieldDeclaration repositoryFieldDeclaration, JavaTypeDeclaration serviceTypeDeclaration) {
-        CodeBlock code = CodeBlock.builder().addStatement("return this.$L.findById(id).orElse(null)", repositoryFieldDeclaration.getName()).build();
+        CodeBlock code = CodeBlock.ofStatement("return this.$L.findById(id).orElseThrow(() -> new $T($T.NOT_FOUND))",
+                repositoryFieldDeclaration.getName(), RESPONSE_STATUS_EXCEPTION, HTTP_STATUS);
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("get" + domainClassDescription.getClassName() + "ById")
                 .modifiers(PUBLIC)
@@ -135,141 +139,58 @@ public class ServiceSourceCodeContributor<T extends TypeDeclaration, C extends C
         serviceTypeDeclaration.addMethodDeclaration(saveEntityMethodDeclaration);
     }
 
-    private void addPutMethod(DomainClassDescription domainClassDescription, JavaFieldDeclaration repositoryFieldDeclaration, JavaTypeDeclaration serviceTypeDeclaration) {
-        String repositoryName = repositoryFieldDeclaration.getName();
+    private void addUpdateMethod(DomainClassDescription domainClassDescription, JavaFieldDeclaration repositoryFieldDeclaration, JavaTypeDeclaration serviceTypeDeclaration) {
         String className = domainClassDescription.getClassName();
-        String lowerClassName = className.toLowerCase();
-        String updateFields = updateFieldsCodeBlock(domainClassDescription);
+        String updated = className.toLowerCase();
+        String existing = "existing" + className;
 
-        CodeBlock code = CodeBlock.of(String.format(
-                "return this.%s.findById(id).map(existing%s -> {%n" +
-                        "%s" +
-                        "      return %s.save(existing%s);%n" +
-                        "    }).orElseGet(() -> {%n" +
-                        "      return %s.save(%s);%n" +
-                        "    });%n  ",
-                repositoryName,
-                className,
-                updateFields,
-                repositoryName,
-                className,
-                repositoryName,
-                lowerClassName
-        ));
-        JavaMethodDeclaration saveEntityMethodDeclaration = JavaMethodDeclaration
-                .method("update" + domainClassDescription.getClassName())
+        CodeBlock.Builder code = CodeBlock.builder()
+                .addStatement("$L $L = get$LById(id)", className, existing, className);
+        for (String field : getUpdatableFields(domainClassDescription)) {
+            code.add("if ($L.get$L() != null) {\n", updated, capitalize(field));
+            code.addStatement("\t$L.set$L($L.get$L())", existing, capitalize(field), updated, capitalize(field));
+            code.add("}\n");
+        }
+        code.addStatement("return this.$L.save($L)", repositoryFieldDeclaration.getName(), existing);
+
+        JavaMethodDeclaration updateEntityMethodDeclaration = JavaMethodDeclaration
+                .method("update" + className)
                 .modifiers(PUBLIC)
                 .returning(getDomainClassImport(domainClassDescription))
                 .parameters(
-                        Parameter.of(
-                                domainClassDescription.getClassName().toLowerCase(),
-                                getDomainClassImport(domainClassDescription)
-                        ),
-                        Parameter.of(
-                                "id",
-                                domainClassDescription.getPrimaryKeyField().getClassType()
-                        )
+                        Parameter.of(updated, getDomainClassImport(domainClassDescription)),
+                        Parameter.of("id", domainClassDescription.getPrimaryKeyField().getClassType())
                 )
-                .body(code);
+                .body(code.build());
 
-        serviceTypeDeclaration.addMethodDeclaration(saveEntityMethodDeclaration);
+        serviceTypeDeclaration.addMethodDeclaration(updateEntityMethodDeclaration);
     }
 
-    private String updateFieldsCodeBlock(DomainClassDescription domainClassDescription) {
-        StringBuilder res = new StringBuilder();
-        String getter = "";
-        String setter = "";
-        for (FieldDescription field : domainClassDescription.getFields()) {
-            if (field.getFieldName().equals("id")) continue;
-            getter = "get" + capitalize(field.getFieldName());
-            setter = "set" + capitalize(field.getFieldName());
-            res.append("      if (")
-                    .append(domainClassDescription.getClassName().toLowerCase())
-                    .append(".").append(getter).append("() != null) {\n")
-                    .append("        existing").append(domainClassDescription.getClassName()).append(".").append(setter)
-                    .append("(").append(domainClassDescription.getClassName().toLowerCase()).append(".").append(getter).append("());\n")
-                    .append("      }\n");
-        }
-
-        List<AssociationDescription> associations = this.description.getAssotiationDescriptions().stream().filter(association ->
-                association.getFirstClassName().equals(domainClassDescription.getClassName()) ||
-                        association.getSecondClassName().equals(domainClassDescription.getClassName())
+    private List<String> getUpdatableFields(DomainClassDescription domainClassDescription) {
+        // JPA only saves an association from the side that owns it
+        return Stream.concat(
+                domainClassDescription.getFields().stream().map(FieldDescription::getFieldName).filter(name -> !name.equals("id")),
+                getAssociationFields(domainClassDescription).stream().filter(AssociationField::isOwner).map(AssociationField::name)
         ).toList();
-        // The domain classes name these fields after the class name in lower case
-        for (AssociationDescription association : associations) {
-            switch (association.getAssotiationType()) {
-                case ONE_TO_ONE: {
-                    if (domainClassDescription.getClassName().equals(association.getFirstClassName())) {
-                        getter = "get" + capitalize(association.getSecondClassName().toLowerCase());
-                        setter = "set" + capitalize(association.getSecondClassName().toLowerCase());
-                    } else {
-                        getter = "get" + capitalize(association.getFirstClassName().toLowerCase());
-                        setter = "set" + capitalize(association.getFirstClassName().toLowerCase());
-                    }
-                    res.append("      if (")
-                            .append(domainClassDescription.getClassName().toLowerCase())
-                            .append(".").append(getter).append("() != null) {\n")
-                            .append("        existing").append(domainClassDescription.getClassName()).append(".").append(setter)
-                            .append("(").append(domainClassDescription.getClassName().toLowerCase()).append(".").append(getter).append("());\n")
-                            .append("      }\n");
-                    break;
-                }
-                case ONE_TO_MANY: {
-                    if (domainClassDescription.getClassName().equals(association.getFirstClassName())) {
-                        getter = "get" + capitalize(plural(association.getSecondClassName().toLowerCase()));
-                        setter = "set" + capitalize(plural(association.getSecondClassName().toLowerCase()));
-                    } else {
-                        getter = "get" + capitalize(association.getFirstClassName().toLowerCase());
-                        setter = "set" + capitalize(association.getFirstClassName().toLowerCase());
-                    }
-                    res.append("      if (")
-                            .append(domainClassDescription.getClassName().toLowerCase())
-                            .append(".").append(getter).append("() != null) {\n")
-                            .append("        existing").append(domainClassDescription.getClassName()).append(".").append(setter)
-                            .append("(").append(domainClassDescription.getClassName().toLowerCase()).append(".").append(getter).append("());\n")
-                            .append("      }\n");
-                    break;
-                }
-                case MANY_TO_ONE: {
-                    if (domainClassDescription.getClassName().equals(association.getFirstClassName())) {
-                        getter = "get" + capitalize(association.getSecondClassName().toLowerCase());
-                        setter = "set" + capitalize(association.getSecondClassName().toLowerCase());
-                    } else {
-                        getter = "get" + capitalize(plural(association.getFirstClassName().toLowerCase()));
-                        setter = "set" + capitalize(plural(association.getFirstClassName().toLowerCase()));
-                    }
-                    res.append("      if (")
-                            .append(domainClassDescription.getClassName().toLowerCase())
-                            .append(".").append(getter).append("() != null) {\n")
-                            .append("        existing").append(domainClassDescription.getClassName()).append(".").append(setter)
-                            .append("(").append(domainClassDescription.getClassName().toLowerCase()).append(".").append(getter).append("());\n")
-                            .append("      }\n");
-                    break;
+    }
 
-                }
-                case MANY_TO_MANY: {
-                    if (domainClassDescription.getClassName().equals(association.getFirstClassName())) {
-                        getter = "get" + capitalize(plural(association.getSecondClassName().toLowerCase()));
-                        setter = "set" + capitalize(plural(association.getSecondClassName().toLowerCase()));
-                    } else {
-                        getter = "get" + capitalize(plural(association.getFirstClassName().toLowerCase()));
-                        setter = "set" + capitalize(plural(association.getFirstClassName().toLowerCase()));
-                    }
-                    res.append("      if (")
-                            .append(domainClassDescription.getClassName().toLowerCase())
-                            .append(".").append(getter).append("() != null) {\n")
-                            .append("        existing").append(domainClassDescription.getClassName()).append(".").append(setter)
-                            .append("(").append(domainClassDescription.getClassName().toLowerCase()).append(".").append(getter).append("());\n")
-                            .append("      }\n");
-                    break;
-                }
-            }
-        }
-        return res.toString();
+    private List<AssociationField> getAssociationFields(DomainClassDescription domainClassDescription) {
+        return AssociationField.of(domainClassDescription.getClassName(), this.description.getAssotiationDescriptions());
     }
 
     private void addDeleteByIdMethod(DomainClassDescription domainClassDescription, JavaFieldDeclaration repositoryFieldDeclaration, JavaTypeDeclaration serviceTypeDeclaration) {
-        CodeBlock code = CodeBlock.builder().addStatement("this.$L.deleteById(id)", repositoryFieldDeclaration.getName()).build();
+        CodeBlock delete = CodeBlock.ofStatement("this.$L.deleteById(id)", repositoryFieldDeclaration.getName());
+        // The database refuses to delete what another table refers to
+        boolean canBeInUse = getAssociationFields(domainClassDescription).stream().anyMatch(association -> !association.isOwner());
+        CodeBlock code = canBeInUse ? CodeBlock.builder()
+                .add("try {\n\t").add(delete)
+                .add("} catch ($T | $T ex) {\n", ClassName.of("org.springframework.dao.DataIntegrityViolationException"),
+                        // For a one to one association, Hibernate finds it before the database does
+                        ClassName.of("org.springframework.dao.InvalidDataAccessApiUsageException"))
+                .addStatement("\tthrow new $T($T.CONFLICT, $S, ex)", RESPONSE_STATUS_EXCEPTION, HTTP_STATUS,
+                        domainClassDescription.getClassName() + " is still in use")
+                .add("}\n")
+                .build() : delete;
         JavaMethodDeclaration deleteEntityByIdMethod = JavaMethodDeclaration
                 .method("delete" + domainClassDescription.getClassName() + "ById")
                 .modifiers(PUBLIC)

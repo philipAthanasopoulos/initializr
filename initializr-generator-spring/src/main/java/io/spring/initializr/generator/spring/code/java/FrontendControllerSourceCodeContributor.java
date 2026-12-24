@@ -231,7 +231,7 @@ public class FrontendControllerSourceCodeContributor<T extends TypeDeclaration, 
 
         CodeBlock code = CodeBlock.builder()
                 .addStatement("$L.delete$LById(id)", serviceFieldDeclaration.getName(), domainClassName)
-                .addStatement("return \"redirect:/$Ls\"", domainClassName.toLowerCase())
+                .addStatement("return $S", "redirect:/" + plural(domainClassName.toLowerCase()))
                 .build();
 
         JavaMethodDeclaration listMethod = JavaMethodDeclaration

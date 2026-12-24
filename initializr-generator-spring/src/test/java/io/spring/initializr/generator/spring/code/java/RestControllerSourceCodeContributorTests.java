@@ -66,9 +66,9 @@ public class RestControllerSourceCodeContributorTests {
                         "import java.util.List;",
                         "import org.springframework.web.bind.annotation.DeleteMapping;",
                         "import org.springframework.web.bind.annotation.GetMapping;",
+                        "import org.springframework.web.bind.annotation.PatchMapping;",
                         "import org.springframework.web.bind.annotation.PathVariable;",
                         "import org.springframework.web.bind.annotation.PostMapping;",
-                        "import org.springframework.web.bind.annotation.PutMapping;",
                         "import org.springframework.web.bind.annotation.RequestBody;",
                         "import org.springframework.web.bind.annotation.RequestMapping;",
                         "import org.springframework.web.bind.annotation.RestController;",
@@ -98,7 +98,7 @@ public class RestControllerSourceCodeContributorTests {
                         "        return userService.saveUser(user);",
                         "    }",
                         "",
-                        "    @PutMapping(\"/{id}\")",
+                        "    @PatchMapping(\"/{id}\")",
                         "    public User updateUser(@RequestBody User user, @PathVariable Long id) {",
                         "        return userService.updateUser(user, id);",
                         "    }",
@@ -123,6 +123,10 @@ public class RestControllerSourceCodeContributorTests {
         assertThat(project).textFile(sources + "controllers/api/CategoryController.java")
                 .contains("return categoryService.getAllCategories();");
         assertThat(project).textFile(sources + "controllers/web/CategoryWebController.java")
-                .contains("categoryService.getAllCategories()");
+                .contains("categoryService.getAllCategories()")
+                .contains("redirect:/categories")
+                .doesNotContain("categorys");
+        assertThat(project).textFile("src/main/resources/templates/category/view.html")
+                .contains("@{/categories/edit/{id}", "@{/categories/delete/{id}");
     }
 }

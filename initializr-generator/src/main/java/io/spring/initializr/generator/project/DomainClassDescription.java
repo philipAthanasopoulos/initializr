@@ -63,6 +63,6 @@ public class DomainClassDescription {
     }
 
     public FieldDescription getPrimaryKeyField() {
-        return fields.get(0);
+        return fields.stream().filter(field -> "id".equals(field.getFieldName())).findFirst().orElse(fields.get(0));
     }
 }

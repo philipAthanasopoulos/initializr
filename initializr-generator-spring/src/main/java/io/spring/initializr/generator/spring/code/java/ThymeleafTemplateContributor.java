@@ -91,21 +91,18 @@ public class ThymeleafTemplateContributor implements ProjectContributor {
                             "    <table th:object=\"${%s}\">%n" +
                             getTableRowsForAllFields(domainClassDescription, 3) +
                             "    </table>%n" +
-                            "    <a th:href=\"@{/%ss/edit/{id}(id=${%s.id})}\">Edit %s</a> | %n" +
-                            "    <form th:action=\"@{/%ss/delete/{id}(id=${%s.id})}\" method=\"post\" style=\"display:inline;\">%n" +
+                            "    <a th:href=\"@{/%s/edit/{id}(id=${%s.id})}\">Edit %s</a> | %n" +
+                            "    <form th:action=\"@{/%s/delete/{id}(id=${%s.id})}\" method=\"post\" style=\"display:inline;\">%n" +
                             "      <button type=\"submit\">Delete %s</button>%n" +
                             "    </form>%n" +
                             "  </body>%n" +
                             "</html>%n",
                     domainClassDescription.getClassName(),
                     domainClassDescription.getClassName().toLowerCase(),
+                    plural(domainClassDescription.getClassName().toLowerCase()),
                     domainClassDescription.getClassName().toLowerCase(),
                     domainClassDescription.getClassName().toLowerCase(),
-                    domainClassDescription.getClassName().toLowerCase(),
-                    domainClassDescription.getClassName().toLowerCase(),
-                    domainClassDescription.getClassName().toLowerCase(),
-                    domainClassDescription.getClassName().toLowerCase(),
-                    domainClassDescription.getClassName().toLowerCase(),
+                    plural(domainClassDescription.getClassName().toLowerCase()),
                     domainClassDescription.getClassName().toLowerCase(),
                     domainClassDescription.getClassName().toLowerCase()
             ));
