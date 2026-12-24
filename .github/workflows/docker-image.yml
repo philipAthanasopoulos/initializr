@@ -13,17 +13,6 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Set up Java
-      uses: actions/setup-java@v4
-      with:
-        distribution: temurin
-        java-version: '21'
-        cache: maven
-
-    # The Dockerfile copies this jar. Without this step it would take the old one from the repository.
-    - name: Build the jar
-      run: ./mvnw --batch-mode --no-transfer-progress -pl initializr-service-sample -am -DskipTests package
-
     - name: Login to DockerHub
       uses: docker/login-action@v3
       with:
