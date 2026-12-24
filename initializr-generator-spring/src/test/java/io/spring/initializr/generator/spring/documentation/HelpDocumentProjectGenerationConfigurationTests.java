@@ -17,6 +17,7 @@
 package io.spring.initializr.generator.spring.documentation;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import io.spring.initializr.generator.io.template.MustacheTemplateRenderer;
 import io.spring.initializr.generator.project.MutableProjectDescription;
@@ -70,6 +71,28 @@ class HelpDocumentProjectGenerationConfigurationTests {
 		description.addDependency("example", mock(io.spring.initializr.generator.buildsystem.Dependency.class));
 		ProjectStructure project = this.projectTester.generate(description);
 		assertThat(project).filePaths().containsOnly("HELP.md");
+	}
+
+	@Test
+	void helpDocumentWarnsAboutTheMcpServer() {
+		MutableProjectDescription description = new MutableProjectDescription();
+		description.setArtifactId("library");
+		description.addDependency("spring-ai-mcp-server",
+				mock(io.spring.initializr.generator.buildsystem.Dependency.class));
+		ProjectStructure project = this.projectTester.generate(description);
+		assertThat(project).textFile("HELP.md")
+			.contains("The MCP server has no login.")
+			.contains("claude mcp add --transport http library http://localhost:8000/mcp");
+	}
+
+	@Test
+	void helpDocumentExplainsTheCache() {
+		MutableProjectDescription description = new MutableProjectDescription();
+		for (String id : List.of("data-jpa", "cache-redis")) {
+			description.addDependency(id, mock(io.spring.initializr.generator.buildsystem.Dependency.class));
+		}
+		ProjectStructure project = this.projectTester.generate(description);
+		assertThat(project).textFile("HELP.md").contains("### Cache", "cache.url").doesNotContain("cache.size");
 	}
 
 	@Test

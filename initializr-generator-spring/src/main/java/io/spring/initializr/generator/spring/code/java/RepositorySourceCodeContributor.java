@@ -2,8 +2,11 @@ package io.spring.initializr.generator.spring.code.java;
 
 import io.spring.initializr.generator.language.*;
 import io.spring.initializr.generator.language.java.JavaCompilationUnit;
+import io.spring.initializr.generator.language.java.JavaMethodDeclaration;
 import io.spring.initializr.generator.language.java.JavaTypeDeclaration;
 import io.spring.initializr.generator.project.DomainClassDescription;
+import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.project.contributor.ProjectContributor;
 
@@ -56,11 +59,51 @@ public class RepositorySourceCodeContributor<T extends TypeDeclaration, C extend
                     domainClassDescription.getPrimaryKeyField().getClassType()
             );
             repositoryTypeDeclaration.modifiers(PUBLIC | INTERFACE);
+            if (CacheContributor.isCached(this.description)) {
+                addCachedFindAllMethod(domainClassDescription, repositoryTypeDeclaration);
+            }
+            if (this.description.getLocking() == LockingType.PESSIMISTIC) {
+                addFindByIdForUpdateMethod(domainClassDescription, repositoryTypeDeclaration);
+            }
         }
 
         this.sourceCodeWriter.writeTo(
                 this.description.getBuildSystem().getMainSource(projectRoot, this.description.getLanguage()),
                 sourceCode);
+    }
+
+    /**
+     * Hibernate only looks for a record by its key in the cache, unless a query asks for it.
+     */
+    private void addCachedFindAllMethod(DomainClassDescription domainClassDescription, JavaTypeDeclaration repositoryTypeDeclaration) {
+        JavaMethodDeclaration findAll = JavaMethodDeclaration.method("findAll")
+                .returning("java.util.List")
+                .returnGenerics(this.description.getPackageName() + ".domain." + domainClassDescription.getClassName())
+                .withoutBody();
+        findAll.annotations().add(ClassName.of(Override.class));
+        findAll.annotations().add(ClassName.of("org.springframework.data.jpa.repository.QueryHints"),
+                (annotation) -> annotation.set("value", Annotation.of(ClassName.of("jakarta.persistence.QueryHint"))
+                        .set("name", "org.hibernate.cacheable").set("value", "true").build()));
+        repositoryTypeDeclaration.addMethodDeclaration(findAll);
+    }
+
+    private void addFindByIdForUpdateMethod(DomainClassDescription domainClassDescription, JavaTypeDeclaration repositoryTypeDeclaration) {
+        String className = domainClassDescription.getClassName();
+        FieldDescription primaryKey = domainClassDescription.getPrimaryKeyField();
+        JavaMethodDeclaration findByIdForUpdate = JavaMethodDeclaration.method("findByIdForUpdate")
+                .returning("java.util.Optional")
+                .returnGenerics(this.description.getPackageName() + ".domain." + className)
+                .parameters(Parameter.builder("id")
+                        .type(primaryKey.getClassType())
+                        .annotate(ClassName.of("org.springframework.data.repository.query.Param"),
+                                (annotation) -> annotation.set("value", "id"))
+                        .build())
+                .withoutBody();
+        findByIdForUpdate.annotations().add(ClassName.of("org.springframework.data.jpa.repository.Lock"),
+                (annotation) -> annotation.set("value", CodeBlock.of("$T.PESSIMISTIC_WRITE", ClassName.of("jakarta.persistence.LockModeType"))));
+        findByIdForUpdate.annotations().add(ClassName.of("org.springframework.data.jpa.repository.Query"),
+                (annotation) -> annotation.set("value", "select e from " + className + " e where e." + primaryKey.getFieldName() + " = :id"));
+        repositoryTypeDeclaration.addMethodDeclaration(findByIdForUpdate);
     }
 
     @Override

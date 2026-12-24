@@ -49,7 +49,21 @@ record AssociationField(String name, String type, boolean many, String relation,
      * Return the name of the foreign key, written as Spring Boot writes column names.
      */
     String joinColumn() {
-        return this.name.replaceAll("([a-z\\d])([A-Z])(?=[a-z\\d])", "$1_$2").toLowerCase() + "_id";
+        return separate(this.name, "_") + "_id";
+    }
+
+    /**
+     * Return the name of a parameter for the key at the other end, or a list of them.
+     */
+    String keyParameter() {
+        return StringUtils.uncapitalize(this.type) + (this.many ? "Ids" : "Id");
+    }
+
+    /**
+     * Separate the words of a name like {@code OrderItem}, in lower case.
+     */
+    static String separate(String name, String separator) {
+        return name.replaceAll("([a-z\\d])([A-Z])(?=[a-z\\d])", "$1" + separator + "$2").toLowerCase();
     }
 
     private static String nameOf(String className, boolean many) {

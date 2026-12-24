@@ -1,0 +1,29 @@
+### Cache
+Hibernate keeps the records that were read {{#redis}}in Redis{{/redis}}{{^redis}}in the memory of this application{{/redis}}, so reading them again doesn't need the database.
+It updates them with every change that this application makes. A change that is made elsewhere, for example with a database tool, shows up when the time in `cache.ttl` is over.
+
+{{#redis}}
+Start Redis before the application, which can't read or save records without it. To run it with Docker:
+
+```
+docker run -p 6379:6379 redis
+```
+{{/redis}}
+{{^redis}}
+Every copy of the application has its own cache. If you run several at once, they need a shared one, like Redis.
+{{/redis}}
+
+These settings are in `application.properties`, and all of them start with `spring.jpa.properties.`:
+
+| Setting | What it does |
+|---|---|
+| `hibernate.cache.use_second_level_cache` | `false` turns the cache off{{#redis}}, and then Redis isn't needed{{/redis}} |
+| `cache.ttl` | How long a record stays in the cache, for example `30s`, `10m` or `1h` |
+{{#redis}}
+| `cache.url` | Where Redis is. It is taken from `REDIS_URL` if that is set |
+| `hibernate.cache.region_prefix` | Keeps the records of several applications in the same Redis apart |
+{{/redis}}
+{{^redis}}
+| `cache.size` | How many records of each entity are kept at most |
+{{/redis}}
+

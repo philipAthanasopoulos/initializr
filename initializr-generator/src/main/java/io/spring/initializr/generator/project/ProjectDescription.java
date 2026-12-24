@@ -124,4 +124,16 @@ public interface ProjectDescription {
 
 	List<AssociationDescription> getAssotiationDescriptions();
 
+	/**
+	 * Return whether the methods of the services run in a transaction.
+	 * @return {@code true} if they do
+	 */
+	boolean isTransactional();
+
+	/**
+	 * Return how the services handle changes at the same time.
+	 * @return the type of locking
+	 */
+	LockingType getLocking();
+
 }

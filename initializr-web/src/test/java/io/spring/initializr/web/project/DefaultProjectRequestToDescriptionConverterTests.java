@@ -25,6 +25,7 @@ import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.AssociationType;
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.test.InitializrMetadataTestBuilder;
 import io.spring.initializr.generator.version.Version;
@@ -295,6 +296,34 @@ class DefaultProjectRequestToDescriptionConverterTests {
 		DomainClassDescription untyped = entity("Book", "id");
 		untyped.getFields().get(0).setClassType(null);
 		assertInvalid("Field 'id' of entity 'Book' has no type", untyped);
+	}
+
+	@Test
+	void convertWhenPrimaryKeyIsInvalidShouldThrowException() {
+		DomainClassDescription book = entity("Book", "isbn", "title");
+		assertInvalid("Entity 'Book' has no primary key, mark a field with 'primaryKey' or call it 'id'", book);
+		book.getFields().forEach((field) -> field.setPrimaryKey(true));
+		assertInvalid("Entity 'Book' has more than one primary key", book);
+		book.getFields().get(1).setPrimaryKey(false);
+		ProjectRequest request = createProjectRequest();
+		request.setDomainClassDescriptions(List.of(book));
+		assertThat(this.converter.convert(request, this.metadata).getDomainClassDescriptions().get(0).getPrimaryKeyField())
+			.isSameAs(book.getFields().get(0));
+	}
+
+	@Test
+	void convertShouldSetTransactionsAndLockingFromRequest() {
+		ProjectRequest request = createProjectRequest();
+		request.setDomainClassDescriptions(List.of(entity("Book", "id", "version")));
+		ProjectDescription description = this.converter.convert(request, this.metadata);
+		assertThat(description.isTransactional()).isFalse();
+		assertThat(description.getLocking()).isEqualTo(LockingType.NONE);
+		request.setLocking(LockingType.PESSIMISTIC);
+		description = this.converter.convert(request, this.metadata);
+		assertThat(description.isTransactional()).isTrue();
+		assertThat(description.getLocking()).isEqualTo(LockingType.PESSIMISTIC);
+		request.setLocking(LockingType.OPTIMISTIC);
+		assertInvalid("Entity 'Book' can't have a field 'version', because optimistic locking adds one", request);
 	}
 
 	@Test

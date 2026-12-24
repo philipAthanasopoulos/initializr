@@ -1,11 +1,13 @@
 package io.spring.initializr.generator.spring.code.java;
 
+import io.spring.initializr.generator.buildsystem.Dependency;
 import io.spring.initializr.generator.buildsystem.maven.MavenBuildSystem;
 import io.spring.initializr.generator.language.java.JavaLanguage;
 import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.AssociationType;
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.MutableProjectDescription;
 import io.spring.initializr.generator.spring.code.SourceCodeProjectGenerationConfiguration;
 import io.spring.initializr.generator.test.project.ProjectAssetTester;
@@ -14,11 +16,14 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.ReflectionUtils;
 
 import javax.tools.ToolProvider;
 import java.net.URI;
@@ -31,12 +36,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Compiles and starts a generated project, and uses its associations over HTTP.
+ * Compiles and starts a generated project, and uses its associations over HTTP and with its MCP tools.
  */
 class AssociationIntegrationTests {
 
@@ -56,18 +65,22 @@ class AssociationIntegrationTests {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void associationsWorkInARunningProject(boolean useLombok) throws Exception {
+    @CsvSource({"false, false, NONE", "true, true, NONE", "true, false, OPTIMISTIC", "false, true, OPTIMISTIC", "false, true, PESSIMISTIC"})
+    void associationsWorkInARunningProject(boolean useLombok, boolean transactional, LockingType locking) throws Exception {
         ClassLoader original = Thread.currentThread().getContextClassLoader();
-        try (URLClassLoader classLoader = new URLClassLoader(new URL[]{compile(generate(useLombok)).toUri().toURL()}, original)) {
+        try (URLClassLoader classLoader = new URLClassLoader(new URL[]{compile(generate(useLombok, transactional, locking)).toUri().toURL()}, original)) {
             Thread.currentThread().setContextClassLoader(classLoader);
             try (ConfigurableApplicationContext context = new SpringApplicationBuilder(classLoader.loadClass("com.example.demo.DemoApplication"))
-                    .run("--server.port=0", "--spring.datasource.url=jdbc:h2:mem:" + useLombok, "--spring.jpa.hibernate.ddl-auto=create")) {
+                    .run("--server.port=0", "--spring.datasource.url=jdbc:h2:mem:" + locking + transactional, "--spring.jpa.hibernate.ddl-auto=create")) {
                 this.address = "http://localhost:" + context.getEnvironment().getProperty("local.server.port") + "/api/";
                 useAssociations();
-                // The MCP tools answer with this
-                Object employees = ReflectionTestUtils.invokeMethod(context.getBean("employeeService"), "getAllEmployees");
-                assertThat(employees.toString()).contains("Employee");
+                useTools(context);
+                if (locking == LockingType.OPTIMISTIC) {
+                    useVersions();
+                }
+                if (locking == LockingType.PESSIMISTIC) {
+                    waitForLock(context);
+                }
             }
         } finally {
             Thread.currentThread().setContextClassLoader(original);
@@ -77,15 +90,20 @@ class AssociationIntegrationTests {
     private void useAssociations() throws Exception {
         call(200, "POST", "authors", "{'name': 'Ann'}");
         call(200, "POST", "authors", "{'name': 'Bob'}");
-        call(200, "POST", "genres", "{'name': 'Drama'}");
+        call(200, "POST", "genres", "{'code': 'D', 'name': 'Drama'}");
+        // The key of a genre is not generated
+        call(400, "POST", "genres", "{'name': 'Crime'}");
+        call(409, "POST", "genres", "{'code': 'D', 'name': 'Crime'}");
+        // The key of an author is, so a new one never replaces another
+        assertThat(call(200, "POST", "authors", "{'id': 1, 'name': 'Eve'}")).contains("\"id\":3");
         call(200, "POST", "passports", "{'name': 'X1'}");
         call(200, "PATCH", "authors/1", "{'passport': {'id': 1}}");
-        call(200, "POST", "books", "{'name': 'Emma', 'author': {'id': 1}, 'genres': [{'id': 1}]}");
+        call(200, "POST", "books", "{'name': 'Emma', 'author': {'id': 1}, 'genres': [{'code': 'D'}]}");
 
         // Both ends can be read, and only the one with the foreign key shows the other
         assertThat(call(200, "GET", "books", null)).contains("\"name\":\"Emma\"", "\"name\":\"Ann\"", "\"name\":\"Drama\"", "\"name\":\"X1\"");
         assertThat(call(200, "GET", "authors/1", null)).contains("X1").doesNotContain("Emma");
-        assertThat(call(200, "GET", "genres/1", null)).doesNotContain("Emma");
+        assertThat(call(200, "GET", "genres/D", null)).doesNotContain("Emma");
         assertThat(call(200, "GET", "passports/1", null)).doesNotContain("Ann");
 
         // An update only changes what is sent
@@ -105,11 +123,59 @@ class AssociationIntegrationTests {
 
         // What is in use stays
         call(409, "DELETE", "authors/2", null);
-        call(409, "DELETE", "genres/1", null);
+        call(409, "DELETE", "genres/D", null);
         call(409, "DELETE", "passports/1", null);
         assertThat(call(200, "GET", "books/1", null)).contains("Bob", "Drama");
         call(200, "DELETE", "books/1", null);
         call(200, "DELETE", "authors/2", null);
+        call(200, "DELETE", "authors/1", null);
+        call(200, "DELETE", "passports/1", null);
+        call(400, "POST", "books", "{'name': 'Emma', 'author': {'id': 999}}");
+    }
+
+    private void useTools(ConfigurableApplicationContext context) throws Exception {
+        Object genres = context.getBean("genreMcpService");
+        Object books = context.getBean("bookMcpService");
+        ReflectionTestUtils.invokeMethod(genres, "createGenre", "C", "Crime");
+        // Hibernate changes these lists, so what the assistant sends must not be used as it is
+        Object book = ReflectionTestUtils.invokeMethod(books, "createBook", "Emma", 3L, List.of("C", "D"));
+        Long id = (Long) ReflectionTestUtils.getField(book, "id");
+        assertThat(ReflectionTestUtils.getField(ReflectionTestUtils.getField(book, "author"), "name")).isEqualTo("Eve");
+        assertThat((List<?>) ReflectionTestUtils.getField(book, "genres")).hasSize(2);
+
+        boolean hasVersion = ReflectionUtils.findField(book.getClass(), "version") != null;
+        Object[] changes = hasVersion ? new Object[]{id, "Dune", null, List.of("C"), null} : new Object[]{id, "Dune", null, List.of("C")};
+        ReflectionTestUtils.invokeMethod(books, "updateBook", changes);
+        assertThat(call(200, "GET", "books/" + id, null)).contains("Dune", "Eve", "Crime").doesNotContain("Drama");
+        assertThat((Object) ReflectionTestUtils.invokeMethod(books, "getBookById", id)).hasFieldOrPropertyWithValue("name", "Dune");
+        assertThat((List<?>) ReflectionTestUtils.invokeMethod(books, "getAllBooks")).hasSize(1);
+
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(genres, "deleteGenreById", "C")).hasMessageContaining("Genre is still in use");
+        assertThat((String) ReflectionTestUtils.invokeMethod(books, "deleteBookById", id)).isEqualTo("Book deleted");
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(books, "deleteBookById", id)).hasMessageContaining("404");
+    }
+
+    private void useVersions() throws Exception {
+        assertThat(call(200, "GET", "genres/C", null)).contains("\"version\":0");
+        call(200, "PATCH", "genres/C", "{'name': 'Noir', 'version': 0}");
+        call(409, "PATCH", "genres/C", "{'name': 'Stale', 'version': 0}");
+        assertThat(call(200, "GET", "genres/C", null)).contains("Noir", "\"version\":1");
+    }
+
+    private void waitForLock(ConfigurableApplicationContext context) throws Exception {
+        CompletableFuture<String> update = new TransactionTemplate(context.getBean(PlatformTransactionManager.class)).execute((status) -> {
+            ReflectionTestUtils.invokeMethod(context.getBean("genreRepository"), "findByIdForUpdate", "C");
+            CompletableFuture<String> waiting = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return call(200, "PATCH", "genres/C", "{'name': 'Noir'}");
+                } catch (Exception ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+            assertThatThrownBy(() -> waiting.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            return waiting;
+        });
+        assertThat(update.get(10, TimeUnit.SECONDS)).contains("Noir");
     }
 
     private String call(int status, String method, String path, String json) throws Exception {
@@ -132,22 +198,27 @@ class AssociationIntegrationTests {
         return classes;
     }
 
-    private Path generate(boolean useLombok) {
+    private Path generate(boolean useLombok, boolean transactional, LockingType locking) {
+        FieldDescription code = new FieldDescription("code", "java.lang.String");
+        code.setPrimaryKey(true);
         return new ProjectAssetTester().withIndentingWriterFactory()
                 .withConfiguration(SourceCodeProjectGenerationConfiguration.class, JavaProjectGenerationConfiguration.class)
                 .withDirectory(this.directory)
                 .withDescriptionCustomizer((description) -> {
                     description.setDomainClassDescriptions(Stream.of("Author", "Book", "Genre", "Passport", "Employee")
-                            .map((name) -> new DomainClassDescription(name, List.of(new FieldDescription("id", "java.lang.Long"),
+                            .map((name) -> new DomainClassDescription(name, List.of(name.equals("Genre") ? code : new FieldDescription("id", "java.lang.Long"),
                                     new FieldDescription("name", "java.lang.String")), true, false, useLombok))
                             .toList());
+                    description.setTransactional(transactional);
+                    description.setLocking(locking);
+                    description.addDependency("spring-ai-mcp-server", Dependency.withCoordinates("com.example", "mcp"));
                     description.setAssociationDescriptions(List.of(
                             new AssociationDescription("Author", "Book", AssociationType.ONE_TO_MANY),
                             new AssociationDescription("Book", "Genre", AssociationType.MANY_TO_MANY),
                             new AssociationDescription("Author", "Passport", AssociationType.ONE_TO_ONE),
                             new AssociationDescription("Employee", "Employee", AssociationType.MANY_TO_ONE)));
                     description.setLanguage(new JavaLanguage());
-                    description.setPlatformVersion(Version.parse("3.4.0"));
+                    description.setPlatformVersion(Version.parse("4.0.0"));
                     description.setBuildSystem(new MavenBuildSystem());
                 })
                 .generate(new MutableProjectDescription())

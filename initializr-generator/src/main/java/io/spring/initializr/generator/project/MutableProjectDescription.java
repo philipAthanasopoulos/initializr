@@ -62,6 +62,10 @@ public class MutableProjectDescription implements ProjectDescription {
 
     private List<AssociationDescription> associationDescriptions = new ArrayList<>();
 
+    private boolean transactional;
+
+    private LockingType locking = LockingType.NONE;
+
 
     public void setDomainClassDescriptions(List<DomainClassDescription> domainClassDescriptions) {
         this.domainClassDescriptions = domainClassDescriptions;
@@ -94,6 +98,8 @@ public class MutableProjectDescription implements ProjectDescription {
         this.baseDirectory = source.getBaseDirectory();
         this.domainClassDescriptions = source.getDomainClassDescriptions();
         this.associationDescriptions = source.getAssotiationDescriptions();
+        this.transactional = source.isTransactional();
+        this.locking = source.getLocking();
     }
 
     @Override
@@ -315,6 +321,25 @@ public class MutableProjectDescription implements ProjectDescription {
 
     public void setAssociationDescriptions(List<AssociationDescription> associationDescriptions) {
         this.associationDescriptions = associationDescriptions;
+    }
+
+    @Override
+    public boolean isTransactional() {
+        // A pessimistic lock is held until the end of a transaction, so it needs one
+        return this.transactional || this.locking == LockingType.PESSIMISTIC;
+    }
+
+    public void setTransactional(boolean transactional) {
+        this.transactional = transactional;
+    }
+
+    @Override
+    public LockingType getLocking() {
+        return this.locking;
+    }
+
+    public void setLocking(LockingType locking) {
+        this.locking = locking;
     }
 
     /**

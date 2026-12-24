@@ -3,6 +3,7 @@ package io.spring.initializr.generator.project;
 public class FieldDescription {
     private String fieldName;
     private String classType;
+    private boolean primaryKey;
 
     public FieldDescription() {
     }
@@ -26,5 +27,13 @@ public class FieldDescription {
 
     public void setClassType(String classType) {
         this.classType = classType;
+    }
+
+    public boolean isPrimaryKey() {
+        return primaryKey;
+    }
+
+    public void setPrimaryKey(boolean primaryKey) {
+        this.primaryKey = primaryKey;
     }
 }

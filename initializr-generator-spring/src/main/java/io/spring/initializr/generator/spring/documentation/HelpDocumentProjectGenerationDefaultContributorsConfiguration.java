@@ -16,6 +16,11 @@
 
 package io.spring.initializr.generator.spring.documentation;
 
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import io.spring.initializr.generator.condition.ConditionalOnRequestedDependency;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.spring.scm.git.GitIgnoreCustomizer;
 import io.spring.initializr.metadata.InitializrMetadata;
@@ -35,6 +40,30 @@ public class HelpDocumentProjectGenerationDefaultContributorsConfiguration {
 	public RequestedDependenciesHelpDocumentCustomizer dependenciesHelpDocumentCustomizer(
 			ProjectDescription description, InitializrMetadata metadata) {
 		return new RequestedDependenciesHelpDocumentCustomizer(description, metadata);
+	}
+
+	@Bean
+	@ConditionalOnRequestedDependency("spring-ai-mcp-server")
+	public HelpDocumentCustomizer mcpServerHelpDocumentCustomizer(ProjectDescription description) {
+		return (document) -> {
+			document.getWarnings()
+				.addItem("The MCP server has no login. Everyone who can reach `/mcp` can use its tools on your data, "
+						+ "so protect it before you put the application on a network.");
+			document.addSection("documentation/mcp-server",
+					Map.of("name", Objects.requireNonNullElse(description.getArtifactId(), "mcp-server")));
+		};
+	}
+
+	@Bean
+	@ConditionalOnRequestedDependency("data-jpa")
+	public HelpDocumentCustomizer cacheHelpDocumentCustomizer(ProjectDescription description) {
+		return (document) -> {
+			Set<String> dependencies = description.getRequestedDependencies().keySet();
+			boolean isRedis = dependencies.contains("cache-redis");
+			if (isRedis || dependencies.contains("cache-caffeine")) {
+				document.addSection("documentation/cache", Map.of("redis", isRedis));
+			}
+		};
 	}
 
 	@Bean

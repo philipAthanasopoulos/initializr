@@ -429,6 +429,8 @@ out gets the defaults of the metadata, and an invalid description is answered wi
 	  "type": "maven-project",
 	  "artifactId": "library",
 	  "dependencies": ["web", "data-jpa"],
+	  "transactional": true,
+	  "locking": "OPTIMISTIC",
 	  "domainClassDescriptions": [
 	    {
 	      "className": "Author",
@@ -442,7 +444,9 @@ out gets the defaults of the metadata, and an invalid description is answered wi
 	    },
 	    {
 	      "className": "Book",
-	      "fields": [{ "fieldName": "id", "classType": "java.lang.Long" }]
+	      "fields": [
+	        { "fieldName": "isbn", "classType": "java.lang.String", "primaryKey": true }
+	      ]
 	    }
 	  ],
 	  "associationDescriptions": [
@@ -456,6 +460,31 @@ out gets the defaults of the metadata, and an invalid description is answered wi
 ----
 
 `associationType` is one of `ONE_TO_ONE`, `ONE_TO_MANY`, `MANY_TO_ONE` and `MANY_TO_MANY`.
+
+Every entity needs one primary key: the field with `primaryKey`, or else the one that is
+called `id`. The database fills it in if its type is `Long`, `Integer`, `Short`,
+`BigInteger` or `UUID`. A key of another type is given to every new record.
+
+With `transactional`, every method of a service is a transaction. `locking` tells what
+happens when two people change the same record at the same time:
+
+* `NONE`: one of the changes can get lost. This is the default.
+* `OPTIMISTIC`: every entity gets a `version`, and an update is answered with a `409` if
+the record has changed since it was read. Send the `version` that was read along with the
+update.
+* `PESSIMISTIC`: an update locks the record until it is done, and others wait for it. This
+turns on `transactional` as well.
+
+The dependency `spring-ai-mcp-server` gives the project an MCP server, with tools for every
+entity that has a controller. `mcpOperations` of an entity limits them to the ones it
+lists: `GET_ALL`, `GET_BY_ID`, `CREATE`, `UPDATE` and `DELETE`. An empty list keeps the
+entity out of the MCP server, and without the list it gets all of them. An entity without
+tools can still show up inside the records that link to it.
+
+With `data-jpa` and one of the dependencies `cache-caffeine` and `cache-redis`, Hibernate
+keeps the records that were read in a cache: in the memory of the application, or in Redis,
+where several copies of the application share them. With both, Redis is used. The
+settings of the cache are in the `application.properties` of the project.
 
 The build system must be defined with a `build` tag providing the name of the
 `BuildSystem` to use (e.g. `maven`, `gradle`).

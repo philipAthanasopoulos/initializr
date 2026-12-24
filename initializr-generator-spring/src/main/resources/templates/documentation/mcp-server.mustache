@@ -1,0 +1,8 @@
+### MCP server
+With the application running, an assistant can work with your data at `http://localhost:8000/mcp`, over streamable HTTP.
+The tools are in the `mcpServices` package. To add them to Claude Code, for example:
+
+```
+claude mcp add --transport http {{name}} http://localhost:8000/mcp
+```
+

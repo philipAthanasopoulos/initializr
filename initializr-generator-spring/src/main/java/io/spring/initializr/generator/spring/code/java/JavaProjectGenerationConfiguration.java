@@ -22,6 +22,7 @@ import io.spring.initializr.generator.io.IndentingWriterFactory;
 import io.spring.initializr.generator.language.java.*;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.project.ProjectGenerationConfiguration;
+import io.spring.initializr.generator.spring.properties.ApplicationPropertiesCustomizer;
 import io.spring.initializr.generator.spring.code.*;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -121,6 +122,16 @@ public class JavaProjectGenerationConfiguration {
                 this.description
         );
         return restControllerSourceCodeContributor;
+    }
+
+    @Bean
+    CacheContributor cacheContributor() {
+        return new CacheContributor(this.description);
+    }
+
+    @Bean
+    ApplicationPropertiesCustomizer cacheApplicationPropertiesCustomizer() {
+        return (properties) -> CacheContributor.customize(properties, this.description);
     }
 
     @Bean

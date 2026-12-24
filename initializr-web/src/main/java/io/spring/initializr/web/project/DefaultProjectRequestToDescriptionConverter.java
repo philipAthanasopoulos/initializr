@@ -30,6 +30,9 @@ import javax.lang.model.SourceVersion;
 import io.spring.initializr.generator.buildsystem.BuildSystem;
 import io.spring.initializr.generator.language.Language;
 import io.spring.initializr.generator.packaging.Packaging;
+import io.spring.initializr.generator.project.DomainClassDescription;
+import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.MutableProjectDescription;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.version.Version;
@@ -105,6 +108,8 @@ public class DefaultProjectRequestToDescriptionConverter
 		description.setVersion(request.getVersion());
 		description.setDomainClassDescriptions(request.getDomainClassDescriptions());
 		description.setAssociationDescriptions(request.getAssociationDescriptions());
+		description.setTransactional(request.isTransactional());
+		description.setLocking(request.getLocking());
 		resolvedDependencies.forEach((dependency) -> description.addDependency(dependency.getId(),
 				MetadataBuildItemMapper.toDependency(dependency)));
 	}
@@ -208,7 +213,12 @@ public class DefaultProjectRequestToDescriptionConverter
 					throw new InvalidProjectRequestException(
 							"Field '" + field.getFieldName() + "' of entity '" + className + "' has no type");
 				}
+				if (request.getLocking() == LockingType.OPTIMISTIC && "version".equalsIgnoreCase(field.getFieldName())) {
+					throw new InvalidProjectRequestException("Entity '" + className
+							+ "' can't have a field 'version', because optimistic locking adds one");
+				}
 			});
+			validatePrimaryKey(domainClass);
 		});
 		request.getAssociationDescriptions().forEach((association) -> {
 			for (String className : Arrays.asList(association.getFirstClassName(), association.getSecondClassName())) {
@@ -221,6 +231,19 @@ public class DefaultProjectRequestToDescriptionConverter
 						+ "' and '" + association.getSecondClassName() + "' has no type");
 			}
 		});
+	}
+
+	private void validatePrimaryKey(DomainClassDescription domainClass) {
+		List<FieldDescription> fields = domainClass.getFields();
+		long marked = fields.stream().filter(FieldDescription::isPrimaryKey).count();
+		if (marked > 1) {
+			throw new InvalidProjectRequestException(
+					"Entity '" + domainClass.getClassName() + "' has more than one primary key");
+		}
+		if (marked == 0 && fields.stream().noneMatch((field) -> "id".equals(field.getFieldName()))) {
+			throw new InvalidProjectRequestException("Entity '" + domainClass.getClassName()
+					+ "' has no primary key, mark a field with 'primaryKey' or call it 'id'");
+		}
 	}
 
 	// The names also become file names.

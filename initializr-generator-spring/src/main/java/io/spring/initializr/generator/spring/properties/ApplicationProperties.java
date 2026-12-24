@@ -17,7 +17,7 @@
 package io.spring.initializr.generator.spring.properties;
 
 import java.io.PrintWriter;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.util.Assert;
@@ -29,7 +29,7 @@ import org.springframework.util.Assert;
  */
 public class ApplicationProperties {
 
-	private final Map<String, Object> properties = new HashMap<>();
+	private final Map<String, Object> properties = new LinkedHashMap<>();
 
 	/**
 	 * Adds a new property.

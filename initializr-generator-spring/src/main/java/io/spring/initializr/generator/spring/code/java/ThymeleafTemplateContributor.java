@@ -2,6 +2,7 @@ package io.spring.initializr.generator.spring.code.java;
 
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.project.contributor.ProjectContributor;
 import org.atteo.evo.inflector.English;
@@ -18,8 +19,10 @@ import static org.atteo.evo.inflector.English.plural;
 public class ThymeleafTemplateContributor implements ProjectContributor {
 
     private List<DomainClassDescription> domainClassDescriptions = new ArrayList<>();
+    private final LockingType locking;
 
     public ThymeleafTemplateContributor(ProjectDescription description) {
+        this.locking = description.getLocking();
         this.domainClassDescriptions = description.getDomainClassDescriptions();
     }
 
@@ -45,7 +48,7 @@ public class ThymeleafTemplateContributor implements ProjectContributor {
                             "    <h1>Add %s</h1>%n" +
                             "    <form th:action=\"@{/%s/add}\" th:object=\"${%s}\" method=\"POST\">%n" +
                             "      <table>%n" +
-                            getFieldsInputs(domainClassDescription, 4) +
+                            getFieldsInputs(domainClassDescription, 4, !domainClassDescription.isPrimaryKeyGenerated()) +
                             "      </table>%n" +
                             "      <input type=\"submit\" value=\"Create\" />%n" +
                             "    </form>%n" +
@@ -58,11 +61,11 @@ public class ThymeleafTemplateContributor implements ProjectContributor {
         }
     }
 
-    private String getFieldsInputs(DomainClassDescription description, int nestingLevel) {
+    private String getFieldsInputs(DomainClassDescription description, int nestingLevel, boolean withKey) {
         StringBuilder res = new StringBuilder();
         String nestingSpace = "  ".repeat(nestingLevel);
         for (FieldDescription field : description.getFields()) {
-            if (field.getFieldName().equals("id")) {
+            if (field == description.getPrimaryKeyField() && !withKey) {
                 continue;
             }
             res.append(String.format(
@@ -91,8 +94,8 @@ public class ThymeleafTemplateContributor implements ProjectContributor {
                             "    <table th:object=\"${%s}\">%n" +
                             getTableRowsForAllFields(domainClassDescription, 3) +
                             "    </table>%n" +
-                            "    <a th:href=\"@{/%s/edit/{id}(id=${%s.id})}\">Edit %s</a> | %n" +
-                            "    <form th:action=\"@{/%s/delete/{id}(id=${%s.id})}\" method=\"post\" style=\"display:inline;\">%n" +
+                            "    <a th:href=\"@{/%s/edit/{id}(id=${%s.%s})}\">Edit %s</a> | %n" +
+                            "    <form th:action=\"@{/%s/delete/{id}(id=${%s.%s})}\" method=\"post\" style=\"display:inline;\">%n" +
                             "      <button type=\"submit\">Delete %s</button>%n" +
                             "    </form>%n" +
                             "  </body>%n" +
@@ -101,9 +104,11 @@ public class ThymeleafTemplateContributor implements ProjectContributor {
                     domainClassDescription.getClassName().toLowerCase(),
                     plural(domainClassDescription.getClassName().toLowerCase()),
                     domainClassDescription.getClassName().toLowerCase(),
+                    domainClassDescription.getPrimaryKeyField().getFieldName(),
                     domainClassDescription.getClassName().toLowerCase(),
                     plural(domainClassDescription.getClassName().toLowerCase()),
                     domainClassDescription.getClassName().toLowerCase(),
+                    domainClassDescription.getPrimaryKeyField().getFieldName(),
                     domainClassDescription.getClassName().toLowerCase()
             ));
         }
@@ -134,7 +139,8 @@ public class ThymeleafTemplateContributor implements ProjectContributor {
                             "<html xmlns:th=\"http://www.thymeleaf.org\">%n" +
                             "  <body>%n" +
                             "    <h1>Edit %s</h1>%n" +
-                            "    <form th:action=\"@{/%s/edit/{id}(id=${%s.id})}\" th:object=\"${%s}\" method=\"POST\">%n" +
+                            "    <form th:action=\"@{/%s/edit/{id}(id=${%s.%s})}\" th:object=\"${%s}\" method=\"POST\">%n" +
+                            "%s" +
                             "      <table>%n" +
                             "%s" +
                             "      </table>%n" +
@@ -145,8 +151,11 @@ public class ThymeleafTemplateContributor implements ProjectContributor {
                     domainClassDescription.getClassName(),
                     plural(domainClassDescription.getClassName().toLowerCase()),
                     domainClassDescription.getClassName().toLowerCase(),
+                    domainClassDescription.getPrimaryKeyField().getFieldName(),
                     domainClassDescription.getClassName().toLowerCase(),
-                    getFieldsInputs(domainClassDescription, 4)
+                    // Sent back, to see whether the record has changed since
+                    this.locking == LockingType.OPTIMISTIC ? "      <input type=\"hidden\" th:field=\"*{version}\" />\n" : "",
+                    getFieldsInputs(domainClassDescription, 4, false)
             ));
         }
     }
@@ -163,7 +172,7 @@ public class ThymeleafTemplateContributor implements ProjectContributor {
                             getTableRowsForAllFields(domainClassDescription, 3) +
                             "      <tr>%n" +
                             "        <td>%n" +
-                            "          <a th:href=\"@{/%s/{id}(id=${%s.id})}\">View</a>%n" +
+                            "          <a th:href=\"@{/%s/{id}(id=${%s.%s})}\">View</a>%n" +
                             "        </td>%n" +
                             "      </tr>%n" +
                             "    </table>%n" +
@@ -175,6 +184,7 @@ public class ThymeleafTemplateContributor implements ProjectContributor {
                     plural(domainClassDescription.getClassName().toLowerCase()),
                     plural(domainClassDescription.getClassName().toLowerCase()),
                     domainClassDescription.getClassName().toLowerCase(),
+                    domainClassDescription.getPrimaryKeyField().getFieldName(),
                     plural(domainClassDescription.getClassName().toLowerCase()),
                     domainClassDescription.getClassName()
             ));

@@ -8,6 +8,7 @@ import io.spring.initializr.generator.language.java.JavaTypeDeclaration;
 import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.project.contributor.ProjectContributor;
 import org.atteo.evo.inflector.English;
@@ -24,6 +25,9 @@ import static org.atteo.evo.inflector.English.plural;
 
 public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C extends CompilationUnit<T>, S extends SourceCode<T, C>>
         implements ProjectContributor {
+
+    // JPA counts the changes of a record in it
+    private static final FieldDescription VERSION = new FieldDescription("version", "java.lang.Long");
 
     private List<DomainClassDescription> domainClassDescriptions = new ArrayList<>();
     private final SourceCodeWriter<S> sourceCodeWriter;
@@ -61,7 +65,8 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
 
     private void generateAssociationFields(DomainClassDescription domainClassDescription, JavaTypeDeclaration domainClassTypeDeclaration) {
         // Only then is Jackson there
-        boolean isWrittenAsJson = this.domainClassDescriptions.stream().anyMatch(DomainClassDescription::isGenerateRestController);
+        boolean isWrittenAsJson = this.domainClassDescriptions.stream().anyMatch(DomainClassDescription::isGenerateRestController)
+                || this.description.getRequestedDependencies().containsKey("spring-ai-mcp-server");
         for (AssociationField association : getAssociationFields(domainClassDescription)) {
             JavaFieldDeclaration.Builder builder = JavaFieldDeclaration.field(association.name()).modifiers(PRIVATE);
             JavaFieldDeclaration field = association.many()
@@ -73,12 +78,25 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
             if (association.isOwner() && !association.many()) {
                 field.annotations().add(ClassName.of("jakarta.persistence.JoinColumn"), annotation -> annotation.set("name", association.joinColumn()));
             }
+            // The other side is not told about new records, so there the cache would be wrong
+            if (association.isOwner() && association.many() && CacheContributor.isCached(this.description)) {
+                field.annotations().add(ClassName.of("org.hibernate.annotations.Cache"), annotation ->
+                        annotation.set("usage", CodeBlock.of("$T.READ_WRITE", ClassName.of("org.hibernate.annotations.CacheConcurrencyStrategy"))));
+            }
             // Without this, the two entities would be written inside each other without end
             if (!association.isOwner() && isWrittenAsJson) {
                 field.annotations().add(ClassName.of("com.fasterxml.jackson.annotation.JsonIgnore"));
             }
             domainClassTypeDeclaration.addFieldDeclaration(field);
         }
+    }
+
+    private List<FieldDescription> getFields(DomainClassDescription domainClassDescription) {
+        List<FieldDescription> fields = new ArrayList<>(domainClassDescription.getFields());
+        if (this.description.getLocking() == LockingType.OPTIMISTIC) {
+            fields.add(VERSION);
+        }
+        return fields;
     }
 
     private List<AssociationField> getAssociationFields(DomainClassDescription domainClassDescription) {
@@ -92,6 +110,9 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
         domainClassTypeDeclaration.annotations().add(ClassName.of("jakarta.persistence.Entity"));
         domainClassTypeDeclaration.annotations().add(ClassName.of("jakarta.persistence.Table"),
                 (annotation) -> annotation.add("name", plural(domainClassDescription.getClassName().toLowerCase())));
+        if (CacheContributor.isCached(this.description)) {
+            domainClassTypeDeclaration.annotations().add(ClassName.of("jakarta.persistence.Cacheable"));
+        }
 
         generateFields(domainClassDescription, domainClassTypeDeclaration);
         generateAssociationFields(domainClassDescription, domainClassTypeDeclaration);
@@ -109,6 +130,27 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
             generateGetters(domainClassDescription, domainClassTypeDeclaration);
             generateSetters(domainClassDescription, domainClassTypeDeclaration);
         }
+        generateUnlinkMethod(domainClassDescription, domainClassTypeDeclaration);
+    }
+
+    /**
+     * Hibernate refuses to delete one of two entities as long as the other one has it in its field.
+     */
+    private void generateUnlinkMethod(DomainClassDescription domainClassDescription, JavaTypeDeclaration domainClassTypeDeclaration) {
+        List<AssociationField> associations = getAssociationFields(domainClassDescription).stream()
+                .filter(association -> association.isOwner() && association.relation().equals("OneToOne")).toList();
+        if (associations.isEmpty()) {
+            return;
+        }
+        CodeBlock.Builder code = CodeBlock.builder();
+        for (AssociationField association : associations) {
+            code.add("if (this.$L != null) {\n", association.name())
+                    .addStatement("\tthis.$L.set$L(null)", association.name(), domainClassDescription.getClassName())
+                    .add("}\n");
+        }
+        JavaMethodDeclaration method = JavaMethodDeclaration.method("unlink").returning("void").body(code.build());
+        method.annotations().add(ClassName.of("jakarta.persistence.PreRemove"));
+        domainClassTypeDeclaration.addMethodDeclaration(method);
     }
 
     private void generateNoArgsConstructor(JavaTypeDeclaration domainClassTypeDeclaration) {
@@ -121,7 +163,7 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
     }
 
     private void generateSetters(DomainClassDescription domainClassDescription, JavaTypeDeclaration domainClassTypeDeclaration) {
-        for (FieldDescription field : domainClassDescription.getFields()) {
+        for (FieldDescription field : getFields(domainClassDescription)) {
             CodeBlock code = CodeBlock.ofStatement("this.$L = $L", field.getFieldName(), field.getFieldName());
             JavaMethodDeclaration fieldSetter = JavaMethodDeclaration
                     .method("set" + capitalize(field.getFieldName()))
@@ -134,7 +176,7 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
     }
 
     private void generateGetters(DomainClassDescription domainClassDescription, JavaTypeDeclaration domainClassTypeDeclaration) {
-        for (FieldDescription field : domainClassDescription.getFields()) {
+        for (FieldDescription field : getFields(domainClassDescription)) {
             CodeBlock code = CodeBlock.ofStatement("return this.$L", field.getFieldName());
             JavaMethodDeclaration fieldGetter = JavaMethodDeclaration
                     .method("get" + capitalize(field.getFieldName()))
@@ -167,15 +209,26 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
     }
 
     private void generateFields(DomainClassDescription domainClassDescription, JavaTypeDeclaration domainClassTypeDeclaration) {
-        for (FieldDescription fieldDescription : domainClassDescription.getFields()) {
+        FieldDescription primaryKey = domainClassDescription.getPrimaryKeyField();
+        for (FieldDescription fieldDescription : getFields(domainClassDescription)) {
             JavaFieldDeclaration fieldDeclaration = JavaFieldDeclaration
                     .field(fieldDescription.getFieldName())
                     .modifiers(PRIVATE)
                     .returning(fieldDescription.getClassType());
 
-            if (fieldDescription.getFieldName().equals("id")) {
+            if (fieldDescription == primaryKey) {
                 fieldDeclaration.annotations().add(ClassName.of("jakarta.persistence.Id"));
-                fieldDeclaration.annotations().add(ClassName.of("jakarta.persistence.GeneratedValue"));
+                if (domainClassDescription.isPrimaryKeyGenerated()) {
+                    // SQLite locks the whole file, so asking for a number over another connection would wait for this transaction
+                    boolean isIdentity = this.description.isTransactional() && this.description.getRequestedDependencies().containsKey("sqlite")
+                            && !primaryKey.getClassType().equals("java.util.UUID");
+                    fieldDeclaration.annotations().add(ClassName.of("jakarta.persistence.GeneratedValue"), annotation -> {
+                        if (isIdentity) annotation.set("strategy", CodeBlock.of("$T.IDENTITY", ClassName.of("jakarta.persistence.GenerationType")));
+                    });
+                }
+            }
+            if (fieldDescription == VERSION) {
+                fieldDeclaration.annotations().add(ClassName.of("jakarta.persistence.Version"));
             }
 
             domainClassTypeDeclaration.addFieldDeclaration(fieldDeclaration);

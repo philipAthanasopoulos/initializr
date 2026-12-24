@@ -161,6 +161,15 @@ public final class JavaMethodDeclaration implements Annotatable {
             return new JavaMethodDeclaration(this, code);
         }
 
+        /**
+         * Finish a method of an interface.
+         *
+         * @return the method
+         */
+        public JavaMethodDeclaration withoutBody() {
+            return new JavaMethodDeclaration(this, null);
+        }
+
     }
 
 }

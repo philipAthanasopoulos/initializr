@@ -16,7 +16,10 @@
 
 package io.spring.initializr.generator.spring.properties;
 
+import java.util.Objects;
+
 import io.spring.initializr.generator.condition.ConditionalOnRequestedDependency;
+import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.project.ProjectGenerationConfiguration;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -43,12 +46,25 @@ class ApplicationPropertiesProjectGenerationConfiguration {
 	}
 
 	@Bean
+	@ConditionalOnRequestedDependency("sqlite")
+	ApplicationPropertiesCustomizer sqliteApplicationPropertiesCustomizer(ProjectDescription description) {
+		return (properties) -> {
+			// SQLite lets one transaction write at a time. With one connection the others
+			// wait, instead of failing.
+			if (description.isTransactional()) {
+				properties.add("spring.datasource.hikari.maximum-pool-size", 1);
+			}
+		};
+	}
+
+	@Bean
 	@ConditionalOnRequestedDependency("spring-ai-mcp-server")
-	ApplicationPropertiesCustomizer mcpServerApplicationPropertiesCustomizer() {
+	ApplicationPropertiesCustomizer mcpServerApplicationPropertiesCustomizer(ProjectDescription description) {
 		return (properties) -> {
 			properties.add("spring.ai.mcp.server.protocol", "streamable");
 			properties.add("spring.ai.mcp.server.type", "SYNC");
-			properties.add("spring.ai.mcp.server.name", "${MCP-SERVER-NAME}");
+			properties.add("spring.ai.mcp.server.name",
+					Objects.requireNonNullElse(description.getArtifactId(), "mcp-server"));
 		};
 	}
 

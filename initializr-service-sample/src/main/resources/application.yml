@@ -1185,6 +1185,25 @@ initializr:
               description: Caching Data with Spring
             - rel: reference
               href: https://docs.spring.io/spring-boot/{bootVersion}/reference/io/caching.html
+        - name: Caffeine Cache
+          id: cache-caffeine
+          groupId: com.github.ben-manes.caffeine
+          artifactId: jcache
+          starter: false
+          description: Keeps the records of your entities in the memory of the application, so that reading them again does not need the database.
+          links:
+            - rel: reference
+              href: https://github.com/ben-manes/caffeine/wiki/JCache
+        - name: Redis Cache
+          id: cache-redis
+          groupId: org.redisson
+          artifactId: redisson
+          version: 4.9.0
+          starter: false
+          description: Keeps the records of your entities in Redis, where several copies of the application share them, so that reading them again does not need the database.
+          links:
+            - rel: reference
+              href: https://redisson.pro/docs/configuration/
         - name: Spring Shell
           id: spring-shell
           groupId: org.springframework.shell

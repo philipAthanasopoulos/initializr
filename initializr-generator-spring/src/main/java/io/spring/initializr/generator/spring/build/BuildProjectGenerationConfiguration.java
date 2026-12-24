@@ -19,6 +19,7 @@ package io.spring.initializr.generator.spring.build;
 import io.spring.initializr.generator.buildsystem.Build;
 import io.spring.initializr.generator.buildsystem.Dependency;
 import io.spring.initializr.generator.buildsystem.Dependency.Exclusion;
+import io.spring.initializr.generator.buildsystem.DependencyContainer;
 import io.spring.initializr.generator.buildsystem.DependencyScope;
 import io.spring.initializr.generator.buildsystem.gradle.GradleBuildSystem;
 import io.spring.initializr.generator.condition.ConditionalOnBuildSystem;
@@ -109,6 +110,20 @@ public class BuildProjectGenerationConfiguration {
 					.add("hibernate-community-dialects",
 							Dependency.withCoordinates("org.hibernate.orm", "hibernate-community-dialects")
 								.scope(DependencyScope.RUNTIME));
+			}
+		};
+	}
+
+	/**
+	 * Hibernate uses the caches through this library.
+	 */
+	@Bean
+	BuildCustomizer<Build> hibernateCacheBuildCustomizer() {
+		return (build) -> {
+			DependencyContainer dependencies = build.dependencies();
+			if (dependencies.has("data-jpa") && (dependencies.has("cache-caffeine") || dependencies.has("cache-redis"))) {
+				dependencies.add("hibernate-jcache",
+						Dependency.withCoordinates("org.hibernate.orm", "hibernate-jcache"));
 			}
 		};
 	}

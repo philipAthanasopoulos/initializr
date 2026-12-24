@@ -86,6 +86,7 @@ public class SerciveSourceCodeContributorTests {
                         "    }",
                         "",
                         "    public User saveUser(User user) {",
+                        "        user.setId(null);",
                         "        return this.userRepository.save(user);",
                         "    }",
                         "",

@@ -18,6 +18,7 @@ package io.spring.initializr.web.project;
 
 import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.DomainClassDescription;
+import io.spring.initializr.generator.project.LockingType;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
@@ -61,6 +62,10 @@ public class ProjectRequest {
 
     private List<DomainClassDescription> domainClassDescriptions = new ArrayList<>();
     private List<AssociationDescription> associationDescriptions = new ArrayList<>();
+
+    private boolean transactional;
+
+    private LockingType locking = LockingType.NONE;
 
     public List<DomainClassDescription> getDomainClassDescriptions() {
         return domainClassDescriptions;
@@ -195,5 +200,21 @@ public class ProjectRequest {
 
     public void setAssociationDescriptions(List<AssociationDescription> associationDescriptions) {
         this.associationDescriptions = associationDescriptions;
+    }
+
+    public boolean isTransactional() {
+        return this.transactional;
+    }
+
+    public void setTransactional(boolean transactional) {
+        this.transactional = transactional;
+    }
+
+    public LockingType getLocking() {
+        return this.locking;
+    }
+
+    public void setLocking(LockingType locking) {
+        this.locking = locking;
     }
 }

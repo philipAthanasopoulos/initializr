@@ -213,6 +213,10 @@ public class JavaSourceCodeWriter implements SourceCodeWriter<JavaSourceCode> {
         if (!methodDeclaration.getName().isEmpty()) writer.print(" " + methodDeclaration.getName());
         writer.print("(");
         writeParameters(writer, methodDeclaration.getParameters());
+        if (methodDeclaration.getCode() == null) {
+            writer.println(");");
+            return;
+        }
         writer.println(") {");
         writer.indented(() -> methodDeclaration.getCode().write(writer, CodeBlock.JAVA_FORMATTING_OPTIONS));
         writer.println("}");
@@ -277,12 +281,18 @@ public class JavaSourceCodeWriter implements SourceCodeWriter<JavaSourceCode> {
             }
             for (JavaMethodDeclaration methodDeclaration : typeDeclaration.getMethodDeclarations()) {
                 imports.add(methodDeclaration.getReturnType());
+                imports.addAll(methodDeclaration.getReturnTypeGenerics());
                 imports.addAll(appendImports(methodDeclaration.annotations().values(), Annotation::getImports));
                 for (Parameter parameter : methodDeclaration.getParameters()) {
                     imports.add(parameter.getType());
+                    if (parameter.getGenerics() != null) {
+                        imports.addAll(parameter.getGenerics());
+                    }
                     imports.addAll(appendImports(parameter.annotations().values(), Annotation::getImports));
                 }
-                imports.addAll(methodDeclaration.getCode().getImports());
+                if (methodDeclaration.getCode() != null) {
+                    imports.addAll(methodDeclaration.getCode().getImports());
+                }
             }
         }
         return imports.stream()
