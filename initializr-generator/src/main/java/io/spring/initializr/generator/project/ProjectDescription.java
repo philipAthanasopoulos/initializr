@@ -143,6 +143,12 @@ public interface ProjectDescription {
 	CloudProvider getCloud();
 
 	/**
+	 * Return the version of the {@link Database} that the project uses.
+	 * @return the version, or {@code null} for the default of the database
+	 */
+	String getDatabaseVersion();
+
+	/**
 	 * Return the way the classes of the entities are divided over packages.
 	 * @return the package structure
 	 */

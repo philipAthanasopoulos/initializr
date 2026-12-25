@@ -72,6 +72,8 @@ public class ProjectRequest {
 
     private CloudProvider cloud = CloudProvider.NONE;
 
+    private String databaseVersion;
+
     private PackageStructure packageStructure = PackageStructure.BY_LAYER;
 
     private Architecture architecture = Architecture.LAYERED;
@@ -233,6 +235,14 @@ public class ProjectRequest {
 
     public void setCloud(CloudProvider cloud) {
         this.cloud = cloud;
+    }
+
+    public String getDatabaseVersion() {
+        return this.databaseVersion;
+    }
+
+    public void setDatabaseVersion(String databaseVersion) {
+        this.databaseVersion = databaseVersion;
     }
 
     public PackageStructure getPackageStructure() {

@@ -34,6 +34,7 @@ import io.spring.initializr.generator.buildsystem.BuildSystem;
 import io.spring.initializr.generator.language.Language;
 import io.spring.initializr.generator.packaging.Packaging;
 import io.spring.initializr.generator.project.CloudProvider;
+import io.spring.initializr.generator.project.Database;
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.FieldDescription;
 import io.spring.initializr.generator.project.GraphQlType;
@@ -117,6 +118,7 @@ public class DefaultProjectRequestToDescriptionConverter
 		description.setTransactional(request.isTransactional());
 		description.setLocking(request.getLocking());
 		description.setCloud(request.getCloud());
+		description.setDatabaseVersion(request.getDatabaseVersion());
 		description.setPackageStructure(request.getPackageStructure());
 		description.setArchitecture(request.getArchitecture());
 		resolvedDependencies.forEach((dependency) -> description.addDependency(dependency.getId(),
@@ -140,6 +142,7 @@ public class DefaultProjectRequestToDescriptionConverter
 		validatePackaging(request.getPackaging(), metadata);
 		validateDependencies(request, metadata);
 		validateCloud(request);
+		validateDatabaseVersion(request);
 		validateBaseDir(request.getBaseDir());
 		if (StringUtils.hasText(request.getApplicationName())) {
 			validateJavaName("application", request.getApplicationName());
@@ -215,6 +218,23 @@ public class DefaultProjectRequestToDescriptionConverter
 		if (cloud != CloudProvider.NONE && Collections.disjoint(cloud.getDatabases(), request.getDependencies())) {
 			throw new InvalidProjectRequestException("The Terraform files for " + cloud
 					+ " need one of these databases: " + String.join(", ", cloud.getDatabases()));
+		}
+	}
+
+	private void validateDatabaseVersion(ProjectRequest request) {
+		String version = request.getDatabaseVersion();
+		if (version == null) {
+			return;
+		}
+		Database database = Database.find(request.getDependencies());
+		if (database == null) {
+			throw new InvalidProjectRequestException("Database version '" + version
+					+ "' needs one of these databases: "
+					+ Stream.of(Database.values()).map(Database::getId).collect(Collectors.joining(", ")));
+		}
+		if (!database.getVersions().contains(version)) {
+			throw new InvalidProjectRequestException("Unknown version '" + version + "' of " + database.getId()
+					+ ", choose one of these: " + String.join(", ", database.getVersions()));
 		}
 	}
 

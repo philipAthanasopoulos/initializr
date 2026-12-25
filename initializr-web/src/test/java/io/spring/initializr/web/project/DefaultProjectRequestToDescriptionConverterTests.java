@@ -337,6 +337,27 @@ class DefaultProjectRequestToDescriptionConverterTests {
 	}
 
 	@Test
+	void convertWhenDatabaseHasNoSuchVersionShouldThrowException() {
+		InitializrMetadata metadata = InitializrMetadataTestBuilder.withDefaults()
+			.addDependencyGroup("sql", "postgresql", "sqlite")
+			.build();
+		ProjectRequest request = createProjectRequest();
+		request.setDatabaseVersion("8.4");
+		request.setDependencies(List.of("postgresql"));
+		assertThatExceptionOfType(InvalidProjectRequestException.class)
+			.isThrownBy(() -> this.converter.convert(request, metadata))
+			.withMessage("Unknown version '8.4' of postgresql, choose one of these: 18, 17, 16, 15");
+		request.setDependencies(List.of("sqlite"));
+		assertThatExceptionOfType(InvalidProjectRequestException.class)
+			.isThrownBy(() -> this.converter.convert(request, metadata))
+			.withMessage("Database version '8.4' needs one of these databases: "
+					+ "postgresql, mysql, mariadb, oracle, sqlserver");
+		request.setDependencies(List.of("postgresql"));
+		request.setDatabaseVersion("17");
+		assertThat(this.converter.convert(request, metadata).getDatabaseVersion()).isEqualTo("17");
+	}
+
+	@Test
 	void convertWhenEntityCanNotHaveItsOwnPackageShouldThrowException() {
 		ProjectRequest request = createProjectRequest();
 		request.setDomainClassDescriptions(List.of(entity("Package", "id")));

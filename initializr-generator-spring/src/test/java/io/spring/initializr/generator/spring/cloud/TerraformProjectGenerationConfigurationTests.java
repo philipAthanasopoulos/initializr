@@ -53,6 +53,14 @@ class TerraformProjectGenerationConfigurationTests {
         assertThat(project).textFile("terraform/outputs.tf").contains("./gradlew bootBuildImage").doesNotContain("mvnw");
     }
 
+    @Test
+    void terraformSetsUpTheChosenVersion() {
+        MutableProjectDescription description = new MutableProjectDescription();
+        description.setDatabaseVersion("16");
+        assertThat(generate(description, CloudProvider.AWS, "library", new MavenBuildSystem(), "postgresql"))
+                .textFile("terraform/database.tf").contains("  engine_version         = \"16\"");
+    }
+
     @ParameterizedTest
     @CsvSource({ "library,library", "My_Shop.API,my-shop-api", "2fast,app-2fast", "x,app-x", "日本,app", "--,app",
             "a-very-long-name-that-goes--on-and-on,a-very-long-name-that-goes-o" })
@@ -62,7 +70,11 @@ class TerraformProjectGenerationConfigurationTests {
     }
 
     private ProjectStructure generate(CloudProvider cloud, String artifactId, BuildSystem buildSystem, String... dependencies) {
-        MutableProjectDescription description = new MutableProjectDescription();
+        return generate(new MutableProjectDescription(), cloud, artifactId, buildSystem, dependencies);
+    }
+
+    private ProjectStructure generate(MutableProjectDescription description, CloudProvider cloud, String artifactId,
+            BuildSystem buildSystem, String... dependencies) {
         description.setCloud(cloud);
         description.setArtifactId(artifactId);
         description.setBuildSystem(buildSystem);

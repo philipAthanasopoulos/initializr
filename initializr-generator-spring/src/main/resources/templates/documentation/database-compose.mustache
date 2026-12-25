@@ -1,0 +1,26 @@
+### {{title}} {{version}}
+`compose.yaml` runs {{title}} {{version}} on your own computer. You need [Docker](https://docs.docker.com/get-started/get-docker/) for it.
+
+1. Set these variables, which both the database and this application read.{{#hasRoot}} Choose any username except `root`.{{/hasRoot}}{{#isSqlServer}} The password needs at least 8 characters, with capitals, small letters and numbers.{{/isSqlServer}}
+
+   ```
+   JDBC_DATABASE_URL=jdbc:{{url}}
+   JDBC_DATABASE_USERNAME={{#isSqlServer}}sa{{/isSqlServer}}{{^isSqlServer}}<username>{{/isSqlServer}}
+   JDBC_DATABASE_PASSWORD=<password>
+   ```
+2. Start the database{{#isSqlServer}}. With this you accept the [license of SQL Server](https://go.microsoft.com/fwlink/?linkid=857698){{/isSqlServer}}:
+
+   ```
+   docker compose up -d
+   ```
+{{#isSqlServer}}
+3. The first time, wait half a minute and create the database of this application:
+
+   ```
+   docker compose exec {{id}} bash -c '/opt/mssql-tools*/bin/sqlcmd -C -U sa -P "$MSSQL_SA_PASSWORD" -Q "CREATE DATABASE [{{name}}]"'
+   ```
+{{/isSqlServer}}
+
+The first start takes longer. If this application can't connect yet, wait a moment and start it again. If port {{port}} is taken by another database, change the first `{{port}}` in `compose.yaml` and the one in `JDBC_DATABASE_URL` to a free one.
+
+`docker compose stop` stops the database and keeps its records. After `docker compose down` **they are gone**, and the next start has an empty database. You need that to change to another version in `compose.yaml`.

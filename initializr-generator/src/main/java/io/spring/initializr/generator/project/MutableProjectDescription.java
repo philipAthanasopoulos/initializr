@@ -68,6 +68,8 @@ public class MutableProjectDescription implements ProjectDescription {
 
     private CloudProvider cloud = CloudProvider.NONE;
 
+    private String databaseVersion;
+
     private PackageStructure packageStructure = PackageStructure.BY_LAYER;
 
     private Architecture architecture = Architecture.LAYERED;
@@ -107,6 +109,7 @@ public class MutableProjectDescription implements ProjectDescription {
         this.transactional = source.isTransactional();
         this.locking = source.getLocking();
         this.cloud = source.getCloud();
+        this.databaseVersion = source.getDatabaseVersion();
         this.packageStructure = source.getPackageStructure();
         this.architecture = source.getArchitecture();
     }
@@ -358,6 +361,15 @@ public class MutableProjectDescription implements ProjectDescription {
 
     public void setCloud(CloudProvider cloud) {
         this.cloud = cloud;
+    }
+
+    @Override
+    public String getDatabaseVersion() {
+        return this.databaseVersion;
+    }
+
+    public void setDatabaseVersion(String databaseVersion) {
+        this.databaseVersion = databaseVersion;
     }
 
     @Override

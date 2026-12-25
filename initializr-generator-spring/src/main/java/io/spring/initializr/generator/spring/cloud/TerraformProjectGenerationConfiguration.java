@@ -13,6 +13,7 @@ import io.spring.initializr.generator.buildsystem.maven.MavenBuildSystem;
 import io.spring.initializr.generator.condition.ProjectGenerationCondition;
 import io.spring.initializr.generator.io.template.MustacheTemplateRenderer;
 import io.spring.initializr.generator.project.CloudProvider;
+import io.spring.initializr.generator.project.Database;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.project.ProjectGenerationConfiguration;
 import io.spring.initializr.generator.project.contributor.ProjectContributor;
@@ -37,9 +38,9 @@ public class TerraformProjectGenerationConfiguration {
 
     // Without encryption, some of the databases refuse a connection
     private static final Map<String, Map<String, Object>> DATABASES = Map.of(
-            "postgresql", Map.of("engine", "postgres", "engineVersion", "18", "port", 5432, "parameters", "sslmode=require"),
-            "mysql", Map.of("engine", "mysql", "engineVersion", "8.4", "port", 3306, "parameters", "sslMode=REQUIRED"),
-            "mariadb", Map.of("engine", "mariadb", "engineVersion", "11.8", "port", 3306, "parameters", "sslMode=trust"));
+            "postgresql", Map.of("engine", "postgres", "port", 5432, "parameters", "sslmode=require"),
+            "mysql", Map.of("engine", "mysql", "port", 3306, "parameters", "sslMode=REQUIRED"),
+            "mariadb", Map.of("engine", "mariadb", "port", 3306, "parameters", "sslMode=trust"));
 
     @Bean
     ProjectContributor terraformContributor(ProjectDescription description,
@@ -66,10 +67,13 @@ public class TerraformProjectGenerationConfiguration {
 
     private static Map<String, Object> getModel(ProjectDescription description) {
         Set<String> dependencies = description.getRequestedDependencies().keySet();
-        String database = CloudProvider.AWS.getDatabases().stream().filter(dependencies::contains).findFirst()
-                .orElseThrow(() -> new IllegalStateException("There is no database that Terraform can set up"));
-        Map<String, Object> model = new HashMap<>(DATABASES.get(database));
-        model.put("database", database);
+        Database database = Database.find(dependencies);
+        if (database == null || !CloudProvider.AWS.getDatabases().contains(database.getId())) {
+            throw new IllegalStateException("There is no database that Terraform can set up");
+        }
+        Map<String, Object> model = new HashMap<>(DATABASES.get(database.getId()));
+        model.put("database", database.getId());
+        model.put("engineVersion", database.getVersion(description));
         model.put("name", getName(description.getArtifactId()));
         model.put("redis", dependencies.contains("cache-redis"));
         model.put("caffeine", dependencies.contains("cache-caffeine") && !dependencies.contains("cache-redis"));

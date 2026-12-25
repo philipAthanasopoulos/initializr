@@ -1,0 +1,9 @@
+services:
+  {{id}}:
+    image: '{{image}}'
+    environment:
+{{#environment}}
+      - '{{.}}'
+{{/environment}}
+    ports:
+      - '127.0.0.1:{{port}}:{{port}}'
