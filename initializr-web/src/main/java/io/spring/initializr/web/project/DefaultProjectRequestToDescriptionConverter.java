@@ -33,12 +33,17 @@ import javax.lang.model.SourceVersion;
 import io.spring.initializr.generator.buildsystem.BuildSystem;
 import io.spring.initializr.generator.language.Language;
 import io.spring.initializr.generator.packaging.Packaging;
+import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.CloudProvider;
 import io.spring.initializr.generator.project.Database;
 import io.spring.initializr.generator.project.DomainClassDescription;
+import io.spring.initializr.generator.project.DtoDescription;
 import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.Frontend;
 import io.spring.initializr.generator.project.GraphQlType;
+import io.spring.initializr.generator.project.IdStrategy;
 import io.spring.initializr.generator.project.LockingType;
+import io.spring.initializr.generator.project.Logo;
 import io.spring.initializr.generator.project.PackageStructure;
 import io.spring.initializr.generator.project.MutableProjectDescription;
 import io.spring.initializr.generator.project.ProjectDescription;
@@ -67,6 +72,23 @@ import org.springframework.util.StringUtils;
  */
 public class DefaultProjectRequestToDescriptionConverter
 		implements ProjectRequestToDescriptionConverter<ProjectRequest> {
+
+	// The ends of the names of the classes that every entity gets
+	private static final List<String> GENERATED_CLASSES = List.of("Repository", "Service", "Controller",
+			"WebController", "GraphQlController", "McpService");
+
+	// The methods that a record has already, so Java doesn't allow a field with such a name
+	private static final Set<String> NOT_IN_RECORDS = Set.of("clone", "finalize", "getClass", "hashCode", "notify",
+			"notifyAll", "toString", "wait");
+
+	// The types of a key that MongoDB finds again, when another record refers to it
+	private static final Set<String> MONGODB_LINK_TYPES = Set.of("java.lang.Boolean", "java.lang.Byte",
+			"java.lang.Character", "java.lang.Double", "java.lang.Float", "java.lang.Integer", "java.lang.Long",
+			"java.lang.Short", "java.lang.String", "java.math.BigDecimal", "java.time.Instant", "java.util.UUID");
+
+	// What a project only needs if it has entities in an SQL database
+	private static final Set<String> SQL_DEPENDENCIES = Set.of("data-jpa", "db2", "derby", "h2", "hsql", "mariadb",
+			"mysql", "oracle", "postgresql", "sqlite", "sqlserver");
 
 	private final ProjectRequestPlatformVersionTransformer platformVersionTransformer;
 
@@ -117,10 +139,21 @@ public class DefaultProjectRequestToDescriptionConverter
 		description.setAssociationDescriptions(request.getAssociationDescriptions());
 		description.setTransactional(request.isTransactional());
 		description.setLocking(request.getLocking());
+		description.setIdStrategy(request.getIdStrategy());
 		description.setCloud(request.getCloud());
 		description.setDatabaseVersion(request.getDatabaseVersion());
+		description.setMongodbVersion(request.getMongodbVersion());
+		description.setWebServer(request.getWebServer());
 		description.setPackageStructure(request.getPackageStructure());
 		description.setArchitecture(request.getArchitecture());
+		description.setFrontend(request.getFrontend());
+		description.setCssLibrary(request.getCssLibrary());
+		if (!CollectionUtils.isEmpty(request.getPalette())) {
+			description.setPalette(getPalette(request.getPalette()));
+		}
+		if (StringUtils.hasText(request.getLogo())) {
+			description.setLogo(getLogo(request.getLogo()));
+		}
 		resolvedDependencies.forEach((dependency) -> description.addDependency(dependency.getId(),
 				MetadataBuildItemMapper.toDependency(dependency)));
 	}
@@ -143,11 +176,15 @@ public class DefaultProjectRequestToDescriptionConverter
 		validateDependencies(request, metadata);
 		validateCloud(request);
 		validateDatabaseVersion(request);
+		validateMongodbVersion(request);
 		validateBaseDir(request.getBaseDir());
 		if (StringUtils.hasText(request.getApplicationName())) {
 			validateJavaName("application", request.getApplicationName());
 		}
 		validateDomainClasses(request);
+		validateDatabases(request, metadata);
+		validateDtos(request);
+		validateFrontend(request);
 		validateGraphQl(request.getDomainClassDescriptions()
 			.stream()
 			.filter(DomainClassDescription::isGenerateGraphQlController)
@@ -219,6 +256,13 @@ public class DefaultProjectRequestToDescriptionConverter
 			throw new InvalidProjectRequestException("The Terraform files for " + cloud
 					+ " need one of these databases: " + String.join(", ", cloud.getDatabases()));
 		}
+		if (cloud != CloudProvider.NONE && hasMongo(request)) {
+			throw new InvalidProjectRequestException("The Terraform files for " + cloud + " can't set up MongoDB");
+		}
+	}
+
+	private static boolean hasMongo(ProjectRequest request) {
+		return request.getDependencies().contains(Database.MONGODB.getId());
 	}
 
 	private void validateDatabaseVersion(ProjectRequest request) {
@@ -226,12 +270,31 @@ public class DefaultProjectRequestToDescriptionConverter
 		if (version == null) {
 			return;
 		}
-		Database database = Database.find(request.getDependencies());
+		Database database = Database.findSql(request.getDependencies());
 		if (database == null) {
 			throw new InvalidProjectRequestException("Database version '" + version
 					+ "' needs one of these databases: "
-					+ Stream.of(Database.values()).map(Database::getId).collect(Collectors.joining(", ")));
+					+ Stream.of(Database.values())
+						.filter((other) -> other != Database.MONGODB)
+						.map(Database::getId)
+						.collect(Collectors.joining(", ")));
 		}
+		validateVersion(database, version);
+	}
+
+	private void validateMongodbVersion(ProjectRequest request) {
+		String version = request.getMongodbVersion();
+		if (version == null) {
+			return;
+		}
+		if (!hasMongo(request)) {
+			throw new InvalidProjectRequestException(
+					"MongoDB version '" + version + "' needs the dependency '" + Database.MONGODB.getId() + "'");
+		}
+		validateVersion(Database.MONGODB, version);
+	}
+
+	private void validateVersion(Database database, String version) {
 		if (!database.getVersions().contains(version)) {
 			throw new InvalidProjectRequestException("Unknown version '" + version + "' of " + database.getId()
 					+ ", choose one of these: " + String.join(", ", database.getVersions()));
@@ -278,7 +341,191 @@ public class DefaultProjectRequestToDescriptionConverter
 				throw new InvalidProjectRequestException("The relationship between '" + association.getFirstClassName()
 						+ "' and '" + association.getSecondClassName() + "' has no type");
 			}
+			// It would have the same column, and the same name in a DTO
+			if (getEntity(request, association.getOwner()).getFields()
+				.stream()
+				.anyMatch((field) -> field.getFieldName().equals(association.getKeyName()))) {
+				throw new InvalidProjectRequestException("Entity '" + association.getOwner() + "' can't have a field '"
+						+ association.getKeyName() + "', because a relationship already adds it");
+			}
 		});
+	}
+
+	private static DomainClassDescription getEntity(ProjectRequest request, String className) {
+		return request.getDomainClassDescriptions()
+			.stream()
+			.filter((domainClass) -> domainClass.getClassName().equals(className))
+			.findFirst()
+			.orElseThrow();
+	}
+
+	// Without JPA, MongoDB has all entities. Next to it, it has those that ask for it.
+	private void validateDatabases(ProjectRequest request, InitializrMetadata metadata) {
+		boolean isMongoAlone = hasMongo(request) && request.getDependencies()
+			.stream()
+			.noneMatch((id) -> metadata.getDependencies().get(id).getId().equals("data-jpa"));
+		if (isMongoAlone && (request.isTransactional() || request.getLocking() == LockingType.PESSIMISTIC)) {
+			throw new InvalidProjectRequestException(
+					(request.isTransactional() ? "Transactions need" : "Pessimistic locking needs") + " an SQL database");
+		}
+		IdStrategy idStrategy = request.getIdStrategy();
+		if (isMongoAlone && idStrategy != IdStrategy.AUTO) {
+			throw new InvalidProjectRequestException("The id strategy " + idStrategy + " needs an SQL database");
+		}
+		// Hibernate would make up for it with a table, which is not what was asked for
+		Stream.of("mysql", "sqlite")
+			.filter((id) -> idStrategy == IdStrategy.SEQUENCE && request.getDependencies().contains(id))
+			.findFirst()
+			.ifPresent((id) -> {
+				throw new InvalidProjectRequestException(
+						"The id strategy SEQUENCE does not work with '" + id + "', which has no sequences");
+			});
+		request.getDomainClassDescriptions().forEach((domainClass) -> {
+			Database database = domainClass.getDatabase();
+			if (database == null && isMongoAlone) {
+				domainClass.setDatabase(Database.MONGODB);
+			}
+			else if (database != null && (!request.getDependencies().contains(database.getId())
+					|| (isMongoAlone && database != Database.MONGODB))) {
+				throw new InvalidProjectRequestException("Entity '" + domainClass.getClassName() + "' is in " + database
+						+ ", which this project does not use");
+			}
+		});
+		validateSqlIsUsed(request, metadata);
+		request.getAssociationDescriptions().forEach((association) -> {
+			String first = association.getFirstClassName();
+			String second = association.getSecondClassName();
+			if (getEntity(request, first).isInMongo() != getEntity(request, second).isInMongo()) {
+				throw new InvalidProjectRequestException("There can't be a relationship between '" + first + "' and '"
+						+ second + "', because only one of them is in MongoDB");
+			}
+			DomainClassDescription linked = getEntity(request, association.getOwner().equals(first) ? second : first);
+			if (!linked.isInMongo()) {
+				return;
+			}
+			// Spring Data would take it for the end of a name
+			if (linked.getClassName().contains("_")) {
+				throw new InvalidProjectRequestException("Entity '" + linked.getClassName()
+						+ "' can't have an underscore in its name, because another entity in MongoDB refers to it");
+			}
+			String keyType = linked.getPrimaryKeyField().getClassType();
+			if (!MONGODB_LINK_TYPES.contains(keyType)) {
+				throw new InvalidProjectRequestException("Entity '" + linked.getClassName()
+						+ "' can't have a key of the type " + keyType + ", because another entity in MongoDB refers to it");
+			}
+		});
+	}
+
+	private void validateSqlIsUsed(ProjectRequest request, InitializrMetadata metadata) {
+		List<DomainClassDescription> domainClasses = request.getDomainClassDescriptions();
+		if (domainClasses.isEmpty() || !domainClasses.stream().allMatch(DomainClassDescription::isInMongo)) {
+			return;
+		}
+		String unused = request.getDependencies()
+			.stream()
+			.map((id) -> metadata.getDependencies().get(id).getId())
+			.filter(SQL_DEPENDENCIES::contains)
+			.distinct()
+			.collect(Collectors.joining(", "));
+		if (!unused.isEmpty()) {
+			throw new InvalidProjectRequestException(
+					"All entities are in MongoDB, so this project can't have an SQL database. Remove these dependencies: "
+							+ unused);
+		}
+	}
+
+	private void validateDtos(ProjectRequest request) {
+		Set<String> taken = request.getDomainClassDescriptions()
+			.stream()
+			.map(DomainClassDescription::getClassName)
+			.flatMap((name) -> Stream.concat(Stream.of(name), GENERATED_CLASSES.stream().map(name::concat)))
+			.map((name) -> name.toLowerCase(Locale.ROOT))
+			.collect(Collectors.toCollection(HashSet::new));
+		request.getDomainClassDescriptions().forEach((domainClass) -> {
+			String className = domainClass.getClassName();
+			for (DtoDescription.Use use : List.of(DtoDescription.Use.RECEIVED, DtoDescription.Use.RETURNED)) {
+				if (domainClass.getDtos()
+					.stream()
+					.filter((dto) -> dto.getUse() == use || dto.getUse() == DtoDescription.Use.BOTH)
+					.count() > 1) {
+					throw new InvalidProjectRequestException("Entity '" + className + "' has more than one DTO that is "
+							+ use.name().toLowerCase(Locale.ROOT));
+				}
+			}
+			domainClass.getDtos().forEach((dto) -> {
+				String name = dto.getName(className);
+				validateJavaName("DTO", name);
+				// Also not with other capitals, because some computers can't have both files
+				if (!taken.add(name.toLowerCase(Locale.ROOT))) {
+					throw new InvalidProjectRequestException("The name of the DTO '" + name + "' is already taken");
+				}
+				validateDtoFields(request, domainClass, dto);
+			});
+		});
+	}
+
+	private void validateDtoFields(ProjectRequest request, DomainClassDescription domainClass, DtoDescription dto) {
+		String name = dto.getName(domainClass.getClassName());
+		List<String> known = Stream
+			.concat(domainClass.getFields().stream().map(FieldDescription::getFieldName),
+					request.getAssociationDescriptions()
+						.stream()
+						.filter((association) -> association.getOwner().equals(domainClass.getClassName()))
+						.map(AssociationDescription::getKeyName))
+			.collect(Collectors.toList());
+		List<String> fields = (dto.getFields() != null) ? dto.getFields() : known;
+		if (fields.isEmpty()) {
+			throw new InvalidProjectRequestException("DTO '" + name + "' has no fields");
+		}
+		fields.forEach((field) -> {
+			if (!known.contains(field)) {
+				throw new InvalidProjectRequestException("DTO '" + name + "' has an unknown field '" + field
+						+ "', choose from these: " + String.join(", ", known));
+			}
+			if (NOT_IN_RECORDS.contains(field)) {
+				throw new InvalidProjectRequestException(
+						"DTO '" + name + "' can't have a field '" + field + "', because Java uses this name itself");
+			}
+		});
+		String key = domainClass.getPrimaryKeyField().getFieldName();
+		if (!fields.contains(key)
+				&& (dto.getUse() != DtoDescription.Use.RECEIVED || !domainClass.isPrimaryKeyGenerated())) {
+			throw new InvalidProjectRequestException("DTO '" + name + "' needs the primary key '" + key + "'");
+		}
+	}
+
+	private void validateFrontend(ProjectRequest request) {
+		Frontend frontend = request.getFrontend();
+		request.getDomainClassDescriptions()
+			.stream()
+			.filter((domainClass) -> frontend.isInBrowser() && domainClass.isGenerateFrontendController()
+					&& !domainClass.isGenerateRestController())
+			.findFirst()
+			.ifPresent((domainClass) -> {
+				throw new InvalidProjectRequestException("The " + frontend + " pages of entity '"
+						+ domainClass.getClassName() + "' need its REST controller, turn on 'generateRestController'");
+			});
+	}
+
+	private List<String> getPalette(List<String> palette) {
+		if (palette.size() < 3 || palette.size() > 5) {
+			throw new InvalidProjectRequestException("A palette has 3 to 5 colors, not " + palette.size());
+		}
+		palette.forEach((color) -> {
+			if (color == null || !color.matches("#[0-9a-fA-F]{6}")) {
+				throw new InvalidProjectRequestException("Invalid color '" + color + "', write it like '#1f7a6d'");
+			}
+		});
+		return palette.stream().map((color) -> color.toLowerCase(Locale.ROOT)).collect(Collectors.toList());
+	}
+
+	private Logo getLogo(String logo) {
+		try {
+			return Logo.of(logo);
+		}
+		catch (IllegalArgumentException ex) {
+			throw new InvalidProjectRequestException(ex.getMessage());
+		}
 	}
 
 	// The application does not start with a schema that GraphQL can't read

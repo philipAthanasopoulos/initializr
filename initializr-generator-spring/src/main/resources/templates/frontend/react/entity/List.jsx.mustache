@@ -1,0 +1,68 @@
+{{=<% %>=}}
+<%#entity%>
+import { Link, useLoaderData } from 'react-router'
+import DeleteButton from '../../components/DeleteButton'
+<%#yesNo%>
+import YesNo from '../../components/YesNo'
+<%/yesNo%>
+
+export default function <%className%>List() {
+  const records = useLoaderData()
+  return (
+    <main className="<%css.main%>">
+      <title><%itemsTitle%></title>
+      <div className="<%css.top%>">
+        <h1 className="<%css.title%>"><%itemsTitle%></h1>
+        <Link className="<%css.button%>" to="/<%path%>/add">
+          Add <%item%>
+        </Link>
+      </div>
+      {records.length === 0 ? (
+        <p className="<%css.empty%>">No <%items%> yet.</p>
+      ) : (
+        <div className="<%css.tableBox%>">
+          <table className="<%css.table%>">
+            <thead>
+              <tr>
+<%#shown%>
+                <th scope="col"<%#number%> className="<%css.number%>"<%/number%>><%label%></th>
+<%/shown%>
+                <th scope="col" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {records.map((record) => (
+                <tr key={record.<%keyName%>}>
+<%#shown%>
+<%#key%>
+                  <td<%#number%> className="<%css.number%>"<%/number%><%#unbroken%> className="<%css.unbroken%>"<%/unbroken%>>
+                    <Link className="<%css.idLink%>" to={`/<%path%>/${<%keyPath%>}`}>
+                      {record.<%name%>}
+                    </Link>
+                  </td>
+<%/key%>
+<%#checkbox%>
+                  <td>
+                    <YesNo value={record.<%name%>} />
+                  </td>
+<%/checkbox%>
+<%#plain%>
+                  <td<%#number%> className="<%css.number%>"<%/number%><%#unbroken%> className="<%css.unbroken%>"<%/unbroken%>>{<%scriptText%>}</td>
+<%/plain%>
+<%/shown%>
+                  <td className="<%css.actions%>">
+                    <Link className="<%css.action%>" to={`/<%path%>/edit/${<%keyPath%>}`}>
+                      Edit
+                    </Link>
+                    <DeleteButton className="<%css.dangerAction%>" path="/<%path%>" id={record.<%keyName%>} item="<%item%>" />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </main>
+  )
+}
+<%/entity%>

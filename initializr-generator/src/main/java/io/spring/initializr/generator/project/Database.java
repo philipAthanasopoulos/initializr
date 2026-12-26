@@ -3,11 +3,12 @@ package io.spring.initializr.generator.project;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
  * The databases that a project can choose a version of, called like their dependencies.
- * If a project has more than one, the first one here counts.
+ * If a project has more than one with SQL, the first one here counts.
  */
 public enum Database {
 
@@ -22,7 +23,10 @@ public enum Database {
 
     ORACLE("23", "21"),
 
-    SQLSERVER("2025", "2022", "2019", "2017");
+    SQLSERVER("2025", "2022", "2019", "2017"),
+
+    // The only one without SQL, which can also be next to one of the others
+    MONGODB("9.0", "8.3", "8.0", "7.0");
 
     private final List<String> versions;
 
@@ -35,7 +39,7 @@ public enum Database {
      * @return the id of the dependency
      */
     public String getId() {
-        return name().toLowerCase(Locale.ROOT);
+        return (this == MONGODB) ? "data-mongodb" : name().toLowerCase(Locale.ROOT);
     }
 
     public List<String> getVersions() {
@@ -48,17 +52,26 @@ public enum Database {
      * @return the version that was chosen, or the default
      */
     public String getVersion(ProjectDescription description) {
-        return (description.getDatabaseVersion() != null) ? description.getDatabaseVersion() : this.versions.get(0);
+        String version = (this == MONGODB) ? description.getMongodbVersion() : description.getDatabaseVersion();
+        return (version != null) ? version : this.versions.get(0);
     }
 
     /**
-     * Find the database of a project.
+     * Return the name that a project gives its own database.
+     */
+    public static String nameOf(ProjectDescription description) {
+        String name = Objects.requireNonNullElse(description.getArtifactId(), "").replaceAll("\\W+", "_");
+        return name.isEmpty() ? "demo" : name;
+    }
+
+    /**
+     * Find the SQL database of a project.
      * @param dependencies the ids of the dependencies of the project
      * @return the database, or {@code null} if there is none with versions
      */
-    public static Database find(Collection<String> dependencies) {
+    public static Database findSql(Collection<String> dependencies) {
         return Stream.of(values())
-            .filter((database) -> dependencies.contains(database.getId()))
+            .filter((database) -> database != MONGODB && dependencies.contains(database.getId()))
             .findFirst()
             .orElse(null);
     }

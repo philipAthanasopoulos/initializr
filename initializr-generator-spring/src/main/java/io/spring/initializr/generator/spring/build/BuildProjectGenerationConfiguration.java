@@ -128,6 +128,11 @@ public class BuildProjectGenerationConfiguration {
 		};
 	}
 
+	@Bean
+	JettyBuildCustomizer jettyBuildCustomizer(ProjectDescription description) {
+		return new JettyBuildCustomizer(description);
+	}
+
 	/**
 	 * The plain starter only talks through the console. This one serves /mcp.
 	 */

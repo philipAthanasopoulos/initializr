@@ -6,7 +6,7 @@ import java.util.Set;
 
 public class DomainClassDescription {
 
-    // The types that JPA can make up a new value for
+    // The types that a new value can be made up for
     private static final Set<String> GENERATED_KEYS = Set.of("java.lang.Long", "java.lang.Integer", "java.lang.Short",
             "java.math.BigInteger", "java.util.UUID");
 
@@ -17,10 +17,11 @@ public class DomainClassDescription {
     private boolean generateGraphQlController;
     private boolean useLombok;
     private Set<McpOperation> mcpOperations = EnumSet.allOf(McpOperation.class);
+    private List<DtoDescription> dtos = List.of();
+    private Database database;
 
     public DomainClassDescription() {
     }
-
 
     public DomainClassDescription(String className, List<FieldDescription> fields, boolean generateRestController, boolean generateFrontendController, boolean useLombok) {
         this.className = className;
@@ -97,6 +98,46 @@ public class DomainClassDescription {
     }
 
     /**
+     * Return the records that the controllers receive and return instead of this entity.
+     */
+    public List<DtoDescription> getDtos() {
+        return dtos;
+    }
+
+    public void setDtos(List<DtoDescription> dtos) {
+        this.dtos = (dtos != null) ? dtos : List.of();
+    }
+
+    /**
+     * Return the DTO that the controllers receive, or {@code null} if they receive the entity.
+     */
+    public DtoDescription getReceivedDto() {
+        return dtos.stream().filter(dto -> dto.getUse() != DtoDescription.Use.RETURNED).findFirst().orElse(null);
+    }
+
+    /**
+     * Return the DTO that the controllers return, or {@code null} if they return the entity.
+     */
+    public DtoDescription getReturnedDto() {
+        return dtos.stream().filter(dto -> dto.getUse() != DtoDescription.Use.RECEIVED).findFirst().orElse(null);
+    }
+
+    /**
+     * Return the database that has the records of this entity, or {@code null} for the SQL database of the project.
+     */
+    public Database getDatabase() {
+        return database;
+    }
+
+    public void setDatabase(Database database) {
+        this.database = database;
+    }
+
+    public boolean isInMongo() {
+        return database == Database.MONGODB;
+    }
+
+    /**
      * Return the field that is marked as the primary key, or else the one called "id".
      */
     public FieldDescription getPrimaryKeyField() {
@@ -106,9 +147,20 @@ public class DomainClassDescription {
     }
 
     /**
+     * Return the fields, next to the primary key, of which no two records can have the same value.
+     */
+    public List<FieldDescription> getUniqueFields() {
+        FieldDescription key = getPrimaryKeyField();
+        return fields.stream().filter(field -> field.isUnique() && field != key).toList();
+    }
+
+    /**
      * Return whether the primary key is generated. The others come with the record, like an ISBN.
      */
     public boolean isPrimaryKeyGenerated() {
-        return GENERATED_KEYS.contains(getPrimaryKeyField().getClassType());
+        FieldDescription key = getPrimaryKeyField();
+        // The keys that MongoDB makes up itself are text. With another name it is one like an ISBN
+        return GENERATED_KEYS.contains(key.getClassType())
+                || (isInMongo() && key.getClassType().equals("java.lang.String") && key.getFieldName().equals("id"));
     }
 }

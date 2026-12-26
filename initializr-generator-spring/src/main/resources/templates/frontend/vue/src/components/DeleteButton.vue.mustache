@@ -1,0 +1,20 @@
+<script setup>
+import { remove } from '../api'
+import { run } from '../error'
+
+const { path, id, item } = defineProps(['path', 'id', 'item'])
+const emit = defineEmits(['deleted'])
+
+function onClick() {
+  if (window.confirm(`Delete ${item} ${id}?`)) {
+    run(async () => {
+      await remove(path, id)
+      emit('deleted')
+    })
+  }
+}
+</script>
+
+<template>
+  <button type="button" @click="onClick">Delete</button>
+</template>

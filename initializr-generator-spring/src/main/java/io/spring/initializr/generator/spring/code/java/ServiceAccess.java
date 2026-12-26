@@ -7,6 +7,7 @@ import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.ProjectDescription;
 
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import static org.atteo.evo.inflector.English.plural;
 
@@ -26,7 +27,7 @@ class ServiceAccess implements EntityAccess {
     }
 
     @Override
-    public void addFields(JavaTypeDeclaration type, boolean saves) {
+    public void addFields(JavaTypeDeclaration type, boolean saves, boolean deletes) {
         EntityAccess.addFields(type, List.of(EntityAccess.field(this.service, this.serviceType)));
     }
 
@@ -41,13 +42,18 @@ class ServiceAccess implements EntityAccess {
     }
 
     @Override
-    public CodeBlock save(String record, String result) {
-        return CodeBlock.ofStatement("$L$L.save$L($L)", result, this.service, this.className, record);
+    public CodeBlock refer(CodeBlock record, String variable, CodeBlock.Builder code) {
+        return record;
     }
 
     @Override
-    public CodeBlock update(String record, String id, String result) {
-        return CodeBlock.ofStatement("$L$L.update$L($L, $L)", result, this.service, this.className, record, id);
+    public CodeBlock save(CodeBlock record, UnaryOperator<CodeBlock> result) {
+        return result.apply(CodeBlock.of("$L.save$L($L)", this.service, this.className, record));
+    }
+
+    @Override
+    public CodeBlock update(CodeBlock record, String id, UnaryOperator<CodeBlock> result) {
+        return result.apply(CodeBlock.of("$L.update$L($L, $L)", this.service, this.className, record, id));
     }
 
     @Override

@@ -1,0 +1,70 @@
+{{=<% %>=}}
+<%#entity%>
+import { useState } from 'react'
+import { Link, useLoaderData, useNavigate, useOutletContext, useParams } from 'react-router'
+import { create, update } from '../../api'
+import Field from '../../components/Field'
+
+// Adds a record, or edits the one in the address
+export default function <%className%>Form() {
+  const { id } = useParams()
+  const record = useLoaderData() ?? {}
+  const navigate = useNavigate()
+  const run = useOutletContext()
+  const [isSaving, setIsSaving] = useState(false)
+  const title = id ? `Edit <%item%> ${id}` : 'Add <%item%>'
+
+  const save = async (event) => {
+    event.preventDefault()
+    const form = new FormData(event.target)
+    const values = {
+      ...Object.fromEntries(form),
+<%#added%>
+<%#checkbox%>
+      <%name%>: <%^edited%>id ? undefined : <%/edited%>form.has('<%name%>'),
+<%/checkbox%>
+<%#list%>
+      <%name%>: form.get('<%name%>')?.split(/[\s,]+/).filter(Boolean),
+<%/list%>
+<%/added%>
+    }
+    setIsSaving(true)
+    await run(async () => {
+      await (id ? update('/<%path%>', id, values) : create('/<%path%>', values))
+      await navigate('/<%path%>')
+    })
+    setIsSaving(false)
+  }
+
+  return (
+    <main className="<%css.main%>">
+      <title>{title}</title>
+      <Link className="<%css.crumb%>" to="/<%path%>">
+        <%itemsTitle%>
+      </Link>
+      <div className="<%css.top%>">
+        <h1 className="<%css.title%>">{title}</h1>
+      </div>
+      <form className="<%css.form%>" onSubmit={save}>
+<%#versioned%>
+        {/* Sent back, to see whether the record has changed since */}
+        {id && <input type="hidden" name="version" value={record.version} />}
+<%/versioned%>
+        <div className="<%css.fields%>">
+<%#added%>
+          <%^edited%>{!id && <%/edited%><Field name="<%name%>" label="<%label%>"<%#typed%> type="<%input%>"<%/typed%><%#anyStep%> step="any"<%/anyStep%><%#edited%> value={<%scriptInput%>}<%/edited%> /><%^edited%>}<%/edited%>
+<%/added%>
+        </div>
+        <div className="<%css.submit%>">
+          <button className="<%css.button%>" disabled={isSaving}>
+            Save
+          </button>
+          <Link className="<%css.plainButton%>" to="/<%path%>">
+            Cancel
+          </Link>
+        </div>
+      </form>
+    </main>
+  )
+}
+<%/entity%>

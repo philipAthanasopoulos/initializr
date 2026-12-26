@@ -14,6 +14,7 @@ import io.spring.initializr.generator.condition.ProjectGenerationCondition;
 import io.spring.initializr.generator.io.template.MustacheTemplateRenderer;
 import io.spring.initializr.generator.project.CloudProvider;
 import io.spring.initializr.generator.project.Database;
+import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.project.ProjectGenerationConfiguration;
 import io.spring.initializr.generator.project.contributor.ProjectContributor;
@@ -67,7 +68,7 @@ public class TerraformProjectGenerationConfiguration {
 
     private static Map<String, Object> getModel(ProjectDescription description) {
         Set<String> dependencies = description.getRequestedDependencies().keySet();
-        Database database = Database.find(dependencies);
+        Database database = Database.findSql(dependencies);
         if (database == null || !CloudProvider.AWS.getDatabases().contains(database.getId())) {
             throw new IllegalStateException("There is no database that Terraform can set up");
         }
@@ -78,6 +79,8 @@ public class TerraformProjectGenerationConfiguration {
         model.put("redis", dependencies.contains("cache-redis"));
         model.put("caffeine", dependencies.contains("cache-caffeine") && !dependencies.contains("cache-redis"));
         model.put("maven", MavenBuildSystem.ID.equals(description.getBuildSystem().id()));
+        model.put("frontend", description.getFrontend().isInBrowser() && description.getDomainClassDescriptions().stream()
+                .anyMatch(DomainClassDescription::isGenerateFrontendController));
         return model;
     }
 

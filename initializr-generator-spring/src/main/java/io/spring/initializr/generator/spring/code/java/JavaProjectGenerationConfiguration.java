@@ -84,14 +84,6 @@ public class JavaProjectGenerationConfiguration {
     }
 
     @Bean
-    ThymeleafTemplateContributor templateContributor() {
-        ThymeleafTemplateContributor thymeleafTemplateContributor = new ThymeleafTemplateContributor(
-                this.description
-        );
-        return thymeleafTemplateContributor;
-    }
-
-    @Bean
     RestControllerSourceCodeContributor<JavaTypeDeclaration, JavaCompilationUnit, JavaSourceCode> restControllerSourceCodeContributor(
             JavaSourceCodeWriter javaSourceCodeWriter) {
         RestControllerSourceCodeContributor<JavaTypeDeclaration, JavaCompilationUnit, JavaSourceCode> restControllerSourceCodeContributor = new RestControllerSourceCodeContributor<>(
@@ -122,6 +114,22 @@ public class JavaProjectGenerationConfiguration {
                 this.description
         );
         return restControllerSourceCodeContributor;
+    }
+
+    @Bean
+    DtoSourceCodeContributor<JavaTypeDeclaration, JavaCompilationUnit, JavaSourceCode> dtoSourceCodeContributor(
+            JavaSourceCodeWriter javaSourceCodeWriter) {
+        return new DtoSourceCodeContributor<>(javaSourceCodeWriter, JavaSourceCode::new, this.description);
+    }
+
+    @Bean
+    MongoContributor mongoContributor() {
+        return new MongoContributor(this.description);
+    }
+
+    @Bean
+    ApplicationPropertiesCustomizer mongodbApplicationPropertiesCustomizer() {
+        return (properties) -> MongoContributor.customize(properties, this.description);
     }
 
     @Bean

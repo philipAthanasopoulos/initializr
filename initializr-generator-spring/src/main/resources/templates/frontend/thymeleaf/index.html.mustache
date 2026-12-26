@@ -1,0 +1,29 @@
+{{=<% %>=}}
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, '', ~{::main})}">
+  <head>
+    <title><%title%></title>
+  </head>
+  <body>
+    <main>
+      <div class="<%css.hero%>">
+        <div class="<%css.heroBox%>">
+          <h1 class="<%css.heroTitle%>"><%title%></h1>
+<%#intro%>
+          <p class="<%css.heroText%>"><%intro%></p>
+<%/intro%>
+        </div>
+      </div>
+      <div class="<%css.main%>">
+        <ul class="<%css.list%>">
+<%#entities%>
+          <li class="<%css.listItem%>">
+            <a class="<%css.listLink%>" th:href="@{/<%path%>}"><%itemsTitle%></a>
+            <a class="<%css.plainButton%>" th:href="@{/<%path%>/add}">Add <%item%></a>
+          </li>
+<%/entities%>
+        </ul>
+      </div>
+    </main>
+  </body>
+</html>

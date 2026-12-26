@@ -1,0 +1,22 @@
+package {{packageName}};
+
+import java.util.List;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+/**
+ * The browser makes the pages itself, so all their addresses get the same file. A new page needs its address here too,
+ * or it only opens from another page.
+ */
+@Configuration
+public class FrontendRoutes implements WebMvcConfigurer {
+
+    private static final List<String> PAGES = List.of({{#entities}}{{^-first}}, {{/-first}}"/{{path}}/**"{{/entities}});
+
+    @Override
+    public void addViewControllers(ViewControllerRegistry registry) {
+        PAGES.forEach((path) -> registry.addViewController(path).setViewName("forward:/index.html"));
+    }
+
+}

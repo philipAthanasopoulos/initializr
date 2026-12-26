@@ -1,0 +1,12 @@
+{{=<% %>=}}
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, '', ~{::main})}">
+  <head>
+    <title th:text="${error}">Error</title>
+  </head>
+  <body>
+    <main class="<%css.main%>">
+      <p id="error-text" class="<%css.error%>" th:with="reason=${#ctx.getVariable('jakarta.servlet.error.message')}" th:text="${status >= 500 ? 'Something went wrong.' : status == 404 ? 'Not found.' : #strings.defaultString(reason, error)}"></p>
+    </main>
+  </body>
+</html>

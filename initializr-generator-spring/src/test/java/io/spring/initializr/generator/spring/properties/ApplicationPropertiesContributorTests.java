@@ -38,16 +38,25 @@ class ApplicationPropertiesContributorTests {
 
 	@Test
 	void applicationConfigurationWithDefaultSettings() throws IOException {
-		new ApplicationPropertiesContributor(new ApplicationProperties()).contribute(this.directory);
+		new ApplicationPropertiesContributor(new ApplicationProperties(), false).contribute(this.directory);
 		assertThat(new ProjectStructure(this.directory)).textFile("src/main/resources/application.properties")
-			.isEmpty();
+			.containsExactly("server.port=8000");
+	}
+
+	@Test
+	void onlyAnSqlDatabaseNeedsADataSource() throws IOException {
+		new ApplicationPropertiesContributor(new ApplicationProperties(), true).contribute(this.directory);
+		assertThat(new ProjectStructure(this.directory)).textFile("src/main/resources/application.properties")
+			.contains("spring.datasource.url=${JDBC_DATABASE_URL}", "spring.jpa.hibernate.ddl-auto=update",
+					"spring.jpa.properties.hibernate.auto_quote_keyword=true",
+					"spring.jpa.properties.hibernate.max_fetch_depth=2");
 	}
 
 	@Test
 	void shouldAddStringProperty() throws IOException {
 		ApplicationProperties properties = new ApplicationProperties();
 		properties.add("spring.application.name", "test");
-		ApplicationPropertiesContributor contributor = new ApplicationPropertiesContributor(properties);
+		ApplicationPropertiesContributor contributor = new ApplicationPropertiesContributor(properties, false);
 		contributor.contribute(this.directory);
 		assertThat(new ProjectStructure(this.directory)).textFile("src/main/resources/application.properties")
 			.lines()

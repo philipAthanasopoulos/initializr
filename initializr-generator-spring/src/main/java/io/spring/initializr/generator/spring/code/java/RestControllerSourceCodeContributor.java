@@ -57,11 +57,13 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
                         (annotation) -> annotation.add("value", "/api/" + plural(domainClassName.toLowerCase())));
 
                 EntityAccess access = EntityAccess.of(this.description, domainClassDescription);
-                access.addFields(restControllerTypeDeclaration, true);
-                addFindAllMethod(domainClassName, access, restControllerTypeDeclaration);
-                addGetEntityByIdMethod(domainClassDescription, access, restControllerTypeDeclaration);
-                addCreateEntityMethod(domainClassName, access, restControllerTypeDeclaration);
-                addUpdateEntityMethod(domainClassDescription, access, restControllerTypeDeclaration);
+                Payload received = Payload.received(this.description, domainClassDescription);
+                Payload returned = Payload.returned(this.description, domainClassDescription);
+                access.addFields(restControllerTypeDeclaration, true, true);
+                addFindAllMethod(domainClassName, access, returned, restControllerTypeDeclaration);
+                addGetEntityByIdMethod(domainClassDescription, access, returned, restControllerTypeDeclaration);
+                addCreateEntityMethod(domainClassName, access, received, returned, restControllerTypeDeclaration);
+                addUpdateEntityMethod(domainClassDescription, access, received, returned, restControllerTypeDeclaration);
                 addDeleteEntityMethod(domainClassDescription, access, restControllerTypeDeclaration);
                 access.addHelpers(restControllerTypeDeclaration);
 
@@ -82,26 +84,26 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
                 sourceCode);
     }
 
-    private void addFindAllMethod(String domainClassName, EntityAccess access, JavaTypeDeclaration restControllerTypeDeclaration) {
-        CodeBlock code = CodeBlock.ofStatement("return $L", access.findAll());
+    private void addFindAllMethod(String domainClassName, EntityAccess access, Payload returned, JavaTypeDeclaration restControllerTypeDeclaration) {
+        CodeBlock code = EntityAccess.returning(returned.fromAll(access.findAll()));
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("getAll" + plural(domainClassName))
                 .modifiers(PUBLIC)
                 .returning("java.util.List")
-                .returnGenerics(domainClassName)
+                .returnGenerics(returned.type())
                 .body(code);
         getEntityByIdMethodDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.GetMapping"));
         access.addTransaction(getEntityByIdMethodDeclaration, true);
         restControllerTypeDeclaration.addMethodDeclaration(getEntityByIdMethodDeclaration);
     }
 
-    private void addGetEntityByIdMethod(DomainClassDescription domainClassDescription, EntityAccess access, JavaTypeDeclaration restControllerTypeDeclaration) {
+    private void addGetEntityByIdMethod(DomainClassDescription domainClassDescription, EntityAccess access, Payload returned, JavaTypeDeclaration restControllerTypeDeclaration) {
         String domainClassName = domainClassDescription.getClassName();
-        CodeBlock code = CodeBlock.ofStatement("return $L", access.find("id"));
+        CodeBlock code = returned.returnFrom(access.find("id"));
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("get" + domainClassName + "ById")
                 .modifiers(PUBLIC)
-                .returning(Layer.DOMAIN.typeOf(this.description, domainClassName))
+                .returning(returned.type())
                 .parameters(
                         Parameter.builder("id")
                                 .type(domainClassDescription.getPrimaryKeyField().getClassType())
@@ -115,34 +117,36 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
         restControllerTypeDeclaration.addMethodDeclaration(getEntityByIdMethodDeclaration);
     }
 
-    private void addCreateEntityMethod(String domainClassName, EntityAccess access, JavaTypeDeclaration restControllerTypeDeclaration) {
-        CodeBlock code = access.save(domainClassName.toLowerCase(), "return ");
+    private void addCreateEntityMethod(String domainClassName, EntityAccess access, Payload received, Payload returned, JavaTypeDeclaration restControllerTypeDeclaration) {
+        CodeBlock.Builder code = CodeBlock.builder();
+        code.add(access.save(received.toRecord("new", access, code), returned::returnFrom));
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("create" + domainClassName)
                 .modifiers(PUBLIC)
-                .returning(Layer.DOMAIN.typeOf(this.description, domainClassName))
+                .returning(returned.type())
                 .parameters(
-                        Parameter.builder(domainClassName.toLowerCase())
-                                .type(Layer.DOMAIN.typeOf(this.description, domainClassName))
+                        Parameter.builder(received.parameter())
+                                .type(received.type())
                                 .annotate(ClassName.of("org.springframework.web.bind.annotation.RequestBody"))
                                 .build()
                 )
-                .body(code);
+                .body(code.build());
         getEntityByIdMethodDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.PostMapping"));
         access.addTransaction(getEntityByIdMethodDeclaration, false);
         restControllerTypeDeclaration.addMethodDeclaration(getEntityByIdMethodDeclaration);
     }
 
-    private void addUpdateEntityMethod(DomainClassDescription domainClassDescription, EntityAccess access, JavaTypeDeclaration restControllerTypeDeclaration) {
+    private void addUpdateEntityMethod(DomainClassDescription domainClassDescription, EntityAccess access, Payload received, Payload returned, JavaTypeDeclaration restControllerTypeDeclaration) {
         String domainClassName = domainClassDescription.getClassName();
-        CodeBlock code = access.update(domainClassName.toLowerCase(), "id", "return ");
+        CodeBlock.Builder code = CodeBlock.builder();
+        code.add(access.update(received.toRecord("changed", access, code), "id", returned::returnFrom));
         JavaMethodDeclaration getEntityByIdMethodDeclaration = JavaMethodDeclaration
                 .method("update" + domainClassName)
                 .modifiers(PUBLIC)
-                .returning(Layer.DOMAIN.typeOf(this.description, domainClassName))
+                .returning(returned.type())
                 .parameters(
-                        Parameter.builder(domainClassName.toLowerCase())
-                                .type(Layer.DOMAIN.typeOf(this.description, domainClassName))
+                        Parameter.builder(received.parameter())
+                                .type(received.type())
                                 .annotate(ClassName.of("org.springframework.web.bind.annotation.RequestBody"))
                                 .build(),
 
@@ -151,7 +155,7 @@ public class RestControllerSourceCodeContributor<T extends TypeDeclaration, C ex
                                 .annotate(ClassName.of("org.springframework.web.bind.annotation.PathVariable"))
                                 .build()
                 )
-                .body(code);
+                .body(code.build());
         getEntityByIdMethodDeclaration.annotations().add(ClassName.of("org.springframework.web.bind.annotation.PatchMapping"),
                 (annotation) -> annotation.add("value", "/{id}"));
         access.addTransaction(getEntityByIdMethodDeclaration, false);

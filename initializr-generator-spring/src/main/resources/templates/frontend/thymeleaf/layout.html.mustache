@@ -1,0 +1,49 @@
+{{=<% %>=}}
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" th:fragment="page(pageTitle, pagePath, pageContent)"<%#darkBootstrap%> data-bs-theme="dark"<%/darkBootstrap%>>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title th:replace="${pageTitle}"></title>
+<%#logo%>
+    <link rel="icon" th:href="@{/<%logo%>}" />
+<%/logo%>
+<%#bootstrap%>
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap/dist/css/bootstrap.min.css}" />
+<%/bootstrap%>
+    <link rel="stylesheet" th:href="@{/css/theme.css}" />
+    <link rel="stylesheet" th:href="@{/css/app.css}" />
+    <script th:src="@{/webjars/htmx.org/dist/htmx.min.js}" defer></script>
+    <!--/* If a request is refused, only the reason is put in the page, so what was typed stays there */-->
+    <meta name="htmx-config" content='{
+      "historyCacheSize": 0,
+      "responseHandling": [
+        {"code": "[45]..", "swap": true, "error": true, "ignoreTitle": true, "select": "#error-text", "target": "#error-box", "swapOverride": "innerHTML"},
+        {"code": "...", "swap": true}
+      ]
+    }' />
+  </head>
+  <!--/* htmx loads the links and the forms. It has to ask for HTML, or Spring Boot tells what went wrong in JSON.
+         After a refused request, the address stays that of the page */-->
+  <body class="<%css.body%>" hx-boost="true" hx-headers='{"Accept": "text/html"}' hx-on:htmx:before-history-update="if (event.detail.failed) Object.assign(event.detail.history, {type: 'replace', path: location.pathname})">
+    <header class="<%css.header%>">
+      <nav class="<%css.nav%>" aria-label="Main">
+<%#logo%>
+        <a class="<%css.brand%>" th:href="@{/}"><img class="<%css.logo%>" th:src="@{/<%logo%>}" alt="<%title%>" /></a>
+<%/logo%>
+<%^logo%>
+        <a class="<%css.brand%>" th:href="@{/}"><%title%></a>
+<%/logo%>
+        <ul class="<%css.links%>">
+<%#entities%>
+          <li class="<%css.item%>">
+            <a class="<%css.link%>" th:href="@{/<%path%>}" th:aria-current="${pagePath == '<%path%>'} ? 'page'"><%itemsTitle%></a>
+          </li>
+<%/entities%>
+        </ul>
+      </nav>
+    </header>
+    <div id="error-box" class="<%css.errorBox%>" role="alert"></div>
+    <main th:replace="${pageContent}"></main>
+  </body>
+</html>

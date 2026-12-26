@@ -24,6 +24,10 @@ record AssociationField(String name, String type, boolean many, String relation,
         for (AssociationDescription association : associations) {
             String first = association.getFirstClassName();
             String second = association.getSecondClassName();
+            // Finding a plural is slow, and big projects have many associations
+            if (!className.equals(first) && !className.equals(second)) {
+                continue;
+            }
             boolean manyFirst = association.getAssociationType().name().startsWith("MANY");
             boolean manySecond = association.getAssociationType().name().endsWith("MANY");
             String toFirst = nameOf(first, manyFirst);
@@ -56,7 +60,7 @@ record AssociationField(String name, String type, boolean many, String relation,
      * Return the name of a parameter for the key at the other end, or a list of them.
      */
     String keyParameter() {
-        return StringUtils.uncapitalize(this.type) + (this.many ? "Ids" : "Id");
+        return AssociationDescription.keyNameOf(this.type, this.many);
     }
 
     /**

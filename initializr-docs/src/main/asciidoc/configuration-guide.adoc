@@ -440,7 +440,11 @@ out gets the defaults of the metadata, and an invalid description is answered wi
 	      ],
 	      "generateRestController": true,
 	      "generateFrontendController": false,
-	      "useLombok": false
+	      "useLombok": false,
+	      "dtos": [
+	        { "name": "AuthorRequest", "use": "RECEIVED", "fields": ["name"] },
+	        { "name": "AuthorResponse", "use": "RETURNED", "fields": ["id", "name"] }
+	      ]
 	    },
 	    {
 	      "className": "Book",
@@ -464,6 +468,26 @@ out gets the defaults of the metadata, and an invalid description is answered wi
 Every entity needs one primary key: the field with `primaryKey`, or else the one that is
 called `id`. The database fills it in if its type is `Long`, `Integer`, `Short`,
 `BigInteger` or `UUID`. A key of another type is given to every new record.
+
+`idStrategy` tells how an SQL database counts up the keys that are numbers:
+
+* `AUTO`: Hibernate chooses what fits the database. This is the default.
+* `IDENTITY`: the column counts up itself. Keys of the type `BigInteger` stay `AUTO`, because
+most databases can't do that with them.
+* `SEQUENCE`: every table has a sequence, which hands out 50 numbers at a time, so there can be a
+gap after a restart. MySQL and SQLite have no sequences.
+
+No two records can have the same value in a field with `"unique": true`. One that would is
+answered with a `409`. Any number of records can be without a value, and an empty text counts as
+none.
+
+With `dtos`, the controllers and the MCP tools of an entity receive and return records in its
+place. An entity can have one that is `RECEIVED` and one that is `RETURNED`, or a single one for
+`BOTH`, which is the default of `use`. `fields` lists the fields of the entity that are in it, and
+the keys of what the entity is linked to, like `authorId` or `categoryIds`. Without it, the record
+has all of them. Without a `name`, it is called `BookRequest`, `BookResponse` or `BookDto`. What is
+returned always needs the primary key, and so does what is received if the key is not generated.
+Services keep working with the entity itself.
 
 With `transactional`, every method of a service is a transaction. `locking` tells what
 happens when two people change the same record at the same time:
@@ -495,6 +519,24 @@ The project also gets an `apollo-client` directory, with the queries for a front
 Apollo Client. GraphQL allows fewer names than Java, so an entity or a field that it can't have
 is answered with a `400`.
 
+An entity with `generateFrontendController` gets pages: a list, the details of a record, and forms
+that add and edit one. `frontend` tells what they are made with:
+
+* `THYMELEAF`: templates that the application fills in, and htmx. This is the default.
+* `REACT` or `VUE`: a front end in the directory `frontend`, which gets the records from the REST
+controllers. An entity with pages needs `generateRestController` as well, or the request is
+answered with a `400`. The `HELP.md` of the project tells how to build it.
+
+`cssLibrary` is `TAILWIND`, which is the default, or `BOOTSTRAP`.
+
+`palette` has the 3 to 5 colors of the pages, like `["#16324f", "#1f7a6d", "#f4f2ec"]`, which is the
+default. They are for the navigation bar, for buttons and links, and for the background. The fourth
+one is for what stands out, like the current page in the navigation bar, and the fifth one for the
+top of the home page.
+
+`logo` is a PNG or an SVG for the navigation bar, of up to 1.5 MB and written like
+`data:image/png;base64,...`. Without it, the bar has the name of the project.
+
 The dependency `spring-ai-mcp-server` gives the project an MCP server, with tools for every
 entity that has a controller. `mcpOperations` of an entity limits them to the ones it
 lists: `GET_ALL`, `GET_BY_ID`, `CREATE`, `UPDATE` and `DELETE`. An empty list keeps the
@@ -506,10 +548,23 @@ keeps the records that were read in a cache: in the memory of the application, o
 where several copies of the application share them. With both, Redis is used. The
 settings of the cache are in the `application.properties` of the project.
 
+With the dependency `data-mongodb` and without `data-jpa`, all entities are in MongoDB. With both,
+an entity is in the SQL database unless it has `"database": "MONGODB"`. If all entities are in
+MongoDB, a request with `data-jpa` or the driver of an SQL database is refused. Both kinds of
+entities can't be linked to each other. MongoDB has no `PESSIMISTIC` locks here, and its entities don't take part in
+transactions or caches. The project numbers their keys itself, and a key `id` of the type `String` is
+filled in by MongoDB.
+
+The project gets a `compose.yaml` that runs its databases with Docker. `databaseVersion` and
+`mongodbVersion` choose their versions, like `17` for PostgreSQL. The `HELP.md` of the project tells
+how to use it.
+
+`webServer` is the server inside the application: `TOMCAT`, which is the default, or `JETTY`.
+
 With `"cloud": "AWS"`, the project gets a `terraform` directory that sets it up on Amazon Web
 Services: the application in containers behind a load balancer, its database, and Redis with
-`cache-redis`. It needs one of the dependencies `postgresql`, `mysql` and `mariadb`. The
-`HELP.md` of the project tells how to use it.
+`cache-redis`. It needs one of the dependencies `postgresql`, `mysql` and `mariadb`, and can't be
+combined with `data-mongodb`. The `HELP.md` of the project tells how to use it.
 
 The build system must be defined with a `build` tag providing the name of the
 `BuildSystem` to use (e.g. `maven`, `gradle`).

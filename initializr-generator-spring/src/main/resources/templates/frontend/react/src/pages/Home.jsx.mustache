@@ -1,0 +1,33 @@
+{{=<% %>=}}
+import { Link } from 'react-router'
+import menu from '../menu'
+
+export default function Home() {
+  return (
+    <main>
+      <title><%title%></title>
+      <div className="<%css.hero%>">
+        <div className="<%css.heroBox%>">
+          <h1 className="<%css.heroTitle%>"><%title%></h1>
+<%#intro%>
+          <p className="<%css.heroText%>"><%intro%></p>
+<%/intro%>
+        </div>
+      </div>
+      <div className="<%css.main%>">
+        <ul className="<%css.list%>">
+          {menu.map(({ path, items, item }) => (
+            <li key={path} className="<%css.listItem%>">
+              <Link className="<%css.listLink%>" to={path}>
+                {items}
+              </Link>
+              <Link className="<%css.plainButton%>" to={`${path}/add`}>
+                Add {item}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </main>
+  )
+}

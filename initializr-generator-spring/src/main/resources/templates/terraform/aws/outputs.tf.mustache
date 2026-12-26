@@ -6,6 +6,9 @@ output "address" {
 output "deploy" {
   description = "Commands that put the current version of the application in AWS."
   value       = <<-EOT
+{{#frontend}}
+    (cd frontend && npm install && npm run build)
+{{/frontend}}
     aws ecr get-login-password --region ${data.aws_region.current.region} | docker login --username AWS --password-stdin ${split("/", aws_ecr_repository.app.repository_url)[0]}
 {{#maven}}
     ./mvnw spring-boot:build-image -DskipTests -Dspring-boot.build-image.imagePlatform=linux/amd64 -Dspring-boot.build-image.imageName=${aws_ecr_repository.app.repository_url}:latest

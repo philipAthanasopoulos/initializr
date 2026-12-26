@@ -16,8 +16,13 @@
 
 package io.spring.initializr.generator.spring.build;
 
+import java.util.Locale;
+
 import io.spring.initializr.generator.buildsystem.Build;
+import io.spring.initializr.generator.buildsystem.gradle.GradleBuild;
 import io.spring.initializr.generator.project.ProjectDescription;
+import io.spring.initializr.generator.version.VersionParser;
+import io.spring.initializr.generator.version.VersionRange;
 import io.spring.initializr.metadata.Dependency;
 import io.spring.initializr.metadata.InitializrMetadata;
 import io.spring.initializr.metadata.support.MetadataBuildItemMapper;
@@ -33,12 +38,20 @@ import org.springframework.core.Ordered;
  */
 public class WarPackagingWebStarterBuildCustomizer implements BuildCustomizer<Build> {
 
+	private static final VersionRange SPRING_BOOT_4_0_OR_LATER = VersionParser.DEFAULT.parseRange("4.0.0-M1");
+
 	private final InitializrMetadata metadata;
 
 	private final BuildMetadataResolver buildMetadataResolver;
 
+	private final String webServer;
+
+	private final boolean hasRuntimeStarter;
+
 	public WarPackagingWebStarterBuildCustomizer(InitializrMetadata metadata, ProjectDescription projectDescription) {
 		this.metadata = metadata;
+		this.webServer = projectDescription.getWebServer().name().toLowerCase(Locale.ROOT);
+		this.hasRuntimeStarter = SPRING_BOOT_4_0_OR_LATER.match(projectDescription.getPlatformVersion());
 		this.buildMetadataResolver = new BuildMetadataResolver(metadata, projectDescription.getPlatformVersion());
 	}
 
@@ -49,10 +62,12 @@ public class WarPackagingWebStarterBuildCustomizer implements BuildCustomizer<Bu
 			Dependency dependency = determineWebDependency(this.metadata);
 			build.dependencies().add(dependency.getId(), MetadataBuildItemMapper.toDependency(dependency));
 		}
-		// Add the tomcat starter in provided scope
-		Dependency tomcat = Dependency.createSpringBootStarter("tomcat");
-		tomcat.setScope(Dependency.SCOPE_PROVIDED);
-		build.dependencies().add("tomcat", MetadataBuildItemMapper.toDependency(tomcat));
+		// Add the starter of the web server in provided scope. Gradle leaves out all that it brings, and with
+		// Boot 4 that has parts of Spring that a container does not have, unless it is the one for the runtime
+		boolean isRuntimeOnly = this.hasRuntimeStarter && build instanceof GradleBuild;
+		Dependency starter = Dependency.createSpringBootStarter(this.webServer + (isRuntimeOnly ? "-runtime" : ""));
+		starter.setScope(Dependency.SCOPE_PROVIDED);
+		build.dependencies().add(this.webServer, MetadataBuildItemMapper.toDependency(starter));
 	}
 
 	@Override

@@ -1,0 +1,66 @@
+{{=<% %>=}}
+<%#entity%>
+<script setup>
+import { ref } from 'vue'
+import { list } from '../../api'
+import DeleteButton from '../../components/DeleteButton.vue'
+<%#yesNo%>
+import YesNo from '../../components/YesNo.vue'
+<%/yesNo%>
+import { run } from '../../error'
+
+document.title = '<%itemsTitle%>'
+const records = ref(null)
+
+function load() {
+  run(async () => {
+    records.value = await list('/<%path%>')
+  })
+}
+
+load()
+</script>
+
+<template>
+  <main class="<%css.main%>">
+    <div class="<%css.top%>">
+      <h1 class="<%css.title%>"><%itemsTitle%></h1>
+      <RouterLink class="<%css.button%>" to="/<%path%>/add">Add <%item%></RouterLink>
+    </div>
+    <p v-if="records?.length === 0" class="<%css.empty%>">No <%items%> yet.</p>
+    <div v-else-if="records" class="<%css.tableBox%>">
+      <table class="<%css.table%>">
+        <thead>
+          <tr>
+<%#shown%>
+            <th scope="col"<%#number%> class="<%css.number%>"<%/number%>><%label%></th>
+<%/shown%>
+            <th scope="col" aria-label="Actions"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="record in records" :key="record.<%keyName%>">
+<%#shown%>
+<%#key%>
+            <td<%#number%> class="<%css.number%>"<%/number%><%#unbroken%> class="<%css.unbroken%>"<%/unbroken%>>
+              <RouterLink class="<%css.idLink%>" :to="`/<%path%>/${<%keyPath%>}`">{{ record.<%name%> }}</RouterLink>
+            </td>
+<%/key%>
+<%#checkbox%>
+            <td><YesNo :value="record.<%name%>" /></td>
+<%/checkbox%>
+<%#plain%>
+            <td<%#number%> class="<%css.number%>"<%/number%><%#unbroken%> class="<%css.unbroken%>"<%/unbroken%>>{{ <%scriptText%> }}</td>
+<%/plain%>
+<%/shown%>
+            <td class="<%css.actions%>">
+              <RouterLink class="<%css.action%>" :to="`/<%path%>/edit/${<%keyPath%>}`">Edit</RouterLink>
+              <DeleteButton class="<%css.dangerAction%>" path="/<%path%>" :id="record.<%keyName%>" item="<%item%>" @deleted="load" />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+</template>
+<%/entity%>

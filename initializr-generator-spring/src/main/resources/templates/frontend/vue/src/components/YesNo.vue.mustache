@@ -1,0 +1,8 @@
+<script setup>
+defineProps(['value'])
+</script>
+
+<template>
+  <span v-if="value" class="{{css.yes}}">Yes</span>
+  <span v-else class="{{css.no}}">No</span>
+</template>

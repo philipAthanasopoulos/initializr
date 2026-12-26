@@ -17,8 +17,10 @@
 package io.spring.initializr.generator.spring.properties;
 
 import java.util.Objects;
+import java.util.Set;
 
 import io.spring.initializr.generator.condition.ConditionalOnRequestedDependency;
+import io.spring.initializr.generator.project.Database;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.project.ProjectGenerationConfiguration;
 
@@ -31,7 +33,7 @@ import org.springframework.context.annotation.Bean;
  * @author Moritz Halbritter
  */
 @ProjectGenerationConfiguration
-class ApplicationPropertiesProjectGenerationConfiguration {
+public class ApplicationPropertiesProjectGenerationConfiguration {
 
 	@Bean
 	ApplicationProperties applicationProperties(ObjectProvider<ApplicationPropertiesCustomizer> customizers) {
@@ -41,8 +43,11 @@ class ApplicationPropertiesProjectGenerationConfiguration {
 	}
 
 	@Bean
-	ApplicationPropertiesContributor applicationPropertiesContributor(ApplicationProperties applicationProperties) {
-		return new ApplicationPropertiesContributor(applicationProperties);
+	ApplicationPropertiesContributor applicationPropertiesContributor(ApplicationProperties applicationProperties,
+			ProjectDescription description) {
+		Set<String> dependencies = description.getRequestedDependencies().keySet();
+		return new ApplicationPropertiesContributor(applicationProperties,
+				dependencies.contains("data-jpa") || !dependencies.contains(Database.MONGODB.getId()));
 	}
 
 	@Bean

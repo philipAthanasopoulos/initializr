@@ -221,13 +221,13 @@ class GraphQlContributor implements ProjectContributor {
         StringBuilder code = new StringBuilder("import { gql } from '@apollo/client'\n\nexport const ")
                 .append(toConstant(className)).append("_FIELDS = gql`\n  fragment ").append(className).append("Fields on ").append(className).append(" {\n    ")
                 .append(entity.getPrimaryKeyField().getFieldName()).append("\n");
-        for (FieldDescription field : GraphQlSchema.valuesOf(entity)) {
+        for (FieldDescription field : this.schema.returned(entity).values()) {
             code.append("    ").append(field.getFieldName()).append("\n");
         }
         if (this.schema.isVersioned()) {
             code.append("    version\n");
         }
-        for (AssociationField link : this.schema.ownLinksOf(entity)) {
+        for (AssociationField link : this.schema.linksOf(this.schema.returned(entity))) {
             code.append("    ").append(link.name()).append(" {\n      ")
                     .append(this.schema.getEntity(link.type()).getPrimaryKeyField().getFieldName()).append("\n    }\n");
         }

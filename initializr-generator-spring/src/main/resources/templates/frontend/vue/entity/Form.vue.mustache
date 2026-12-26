@@ -1,0 +1,75 @@
+{{=<% %>=}}
+<%#entity%>
+<script setup>
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { create, find, update } from '../../api'
+import Field from '../../components/Field.vue'
+import { run } from '../../error'
+
+// Adds a record, or edits the one in the address
+const { id } = useRoute().params
+const router = useRouter()
+const title = id ? `Edit <%item%> ${id}` : 'Add <%item%>'
+document.title = title
+const form = ref(id ? null : {<%#unchecked%> <%unchecked%> <%/unchecked%>})
+const isSaving = ref(false)
+
+if (id) {
+  run(async () => {
+    const record = await find('/<%path%>', id)
+    form.value = {
+<%#edited%>
+      <%name%>: <%scriptInput%>,
+<%/edited%>
+<%#versioned%>
+      // Sent back, to see whether the record has changed since
+      version: record.version,
+<%/versioned%>
+    }
+  })
+}
+
+async function save() {
+<%#lists%>
+  const values = {
+    ...form.value,
+<%#added%>
+<%#list%>
+    <%name%>: form.value.<%name%>?.split(/[\s,]+/).filter(Boolean),
+<%/list%>
+<%/added%>
+  }
+<%/lists%>
+<%^lists%>
+  const values = form.value
+<%/lists%>
+  isSaving.value = true
+  await run(async () => {
+    await (id ? update('/<%path%>', id, values) : create('/<%path%>', values))
+    await router.push('/<%path%>')
+  })
+  isSaving.value = false
+}
+</script>
+
+<template>
+  <main v-if="form" class="<%css.main%>">
+    <RouterLink class="<%css.crumb%>" to="/<%path%>"><%itemsTitle%></RouterLink>
+    <div class="<%css.top%>">
+      <h1 class="<%css.title%>">{{ title }}</h1>
+    </div>
+    <form class="<%css.form%>" @submit.prevent="save">
+      <div class="<%css.fields%>">
+<%#added%>
+        <Field<%^edited%> v-if="!id"<%/edited%> v-model="form.<%name%>" name="<%name%>" label="<%label%>"<%#typed%> type="<%input%>"<%/typed%><%#anyStep%> step="any"<%/anyStep%> />
+<%/added%>
+      </div>
+      <div class="<%css.submit%>">
+        <button class="<%css.button%>" :disabled="isSaving">Save</button>
+        <RouterLink class="<%css.plainButton%>" to="/<%path%>">Cancel</RouterLink>
+      </div>
+    </form>
+  </main>
+</template>
+<%/entity%>

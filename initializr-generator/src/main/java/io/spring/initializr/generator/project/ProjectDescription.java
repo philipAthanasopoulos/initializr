@@ -137,16 +137,35 @@ public interface ProjectDescription {
 	LockingType getLocking();
 
 	/**
+	 * Return how the ids of new records in an SQL database are counted up.
+	 * @return the strategy
+	 */
+	IdStrategy getIdStrategy();
+
+	/**
 	 * Return the cloud that the project gets Terraform files for.
 	 * @return the cloud, or {@link CloudProvider#NONE}
 	 */
 	CloudProvider getCloud();
 
 	/**
-	 * Return the version of the {@link Database} that the project uses.
+	 * Return the version of the SQL {@link Database} that the project uses.
 	 * @return the version, or {@code null} for the default of the database
 	 */
 	String getDatabaseVersion();
+
+	/**
+	 * Return the version of MongoDB that the project uses, which can also be next to an
+	 * SQL database.
+	 * @return the version, or {@code null} for the default
+	 */
+	String getMongodbVersion();
+
+	/**
+	 * Return the server that answers the requests.
+	 * @return the web server
+	 */
+	WebServer getWebServer();
 
 	/**
 	 * Return the way the classes of the entities are divided over packages.
@@ -159,5 +178,31 @@ public interface ProjectDescription {
 	 * @return the architecture
 	 */
 	Architecture getArchitecture();
+
+	/**
+	 * Return what the pages of the entities are made with. A project only has pages for the
+	 * entities that ask for them.
+	 * @return the front end
+	 */
+	Frontend getFrontend();
+
+	/**
+	 * Return the library that has the styles of the pages.
+	 * @return the CSS library
+	 */
+	CssLibrary getCssLibrary();
+
+	/**
+	 * Return the colors of the pages, like {@code #1f7a6d}: for the navigation bar, the
+	 * buttons and the background, and then up to two for accents.
+	 * @return three to five colors
+	 */
+	List<String> getPalette();
+
+	/**
+	 * Return the picture in the navigation bar of the pages.
+	 * @return the logo, or {@code null} to show the name of the project
+	 */
+	Logo getLogo();
 
 }

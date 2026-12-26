@@ -1,0 +1,49 @@
+{{=<% %>=}}
+import { useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import menu from '../menu'
+
+export default function Layout() {
+  const { key } = useLocation()
+  const [error, setError] = useState({})
+
+  // Does something that can be refused. The reason then shows up above the page, until another one opens.
+  const run = async (action) => {
+    setError({})
+    try {
+      await action()
+    } catch ({ message }) {
+      setError({ key, message })
+    }
+  }
+
+  return (
+    <>
+      <header className="<%css.header%>">
+        <nav className="<%css.nav%>" aria-label="Main">
+          <Link className="<%css.brand%>" to="/">
+<%#logo%>
+            <img className="<%css.logo%>" src="/<%logo%>" alt="<%title%>" />
+<%/logo%>
+<%^logo%>
+            <%title%>
+<%/logo%>
+          </Link>
+          <ul className="<%css.links%>">
+            {menu.map(({ path, items }) => (
+              <li key={path} className="<%css.item%>">
+                <NavLink className="<%css.link%>" to={path}>
+                  {items}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </header>
+      <div className="<%css.errorBox%>" role="alert">
+        {error.key === key && <p className="<%css.error%>">{error.message}</p>}
+      </div>
+      <Outlet context={run} />
+    </>
+  )
+}

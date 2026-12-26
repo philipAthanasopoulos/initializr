@@ -19,6 +19,7 @@ package io.spring.initializr.generator.language.java;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.spring.initializr.generator.language.Parameter;
 import io.spring.initializr.generator.language.TypeDeclaration;
 
 /**
@@ -30,6 +31,8 @@ import io.spring.initializr.generator.language.TypeDeclaration;
 public class JavaTypeDeclaration extends TypeDeclaration {
 
 	private int modifiers;
+
+	private List<Parameter> recordComponents;
 
 	private final List<JavaFieldDeclaration> fieldDeclarations = new ArrayList<>();
 
@@ -53,6 +56,22 @@ public class JavaTypeDeclaration extends TypeDeclaration {
 	 */
 	public int getModifiers() {
 		return this.modifiers;
+	}
+
+	/**
+	 * Makes this type a record.
+	 * @param recordComponents the components of the record
+	 */
+	public void recordComponents(List<Parameter> recordComponents) {
+		this.recordComponents = recordComponents;
+	}
+
+	/**
+	 * Return the components of the record.
+	 * @return the components, or {@code null} if this type is not a record
+	 */
+	public List<Parameter> getRecordComponents() {
+		return this.recordComponents;
 	}
 
 	/**

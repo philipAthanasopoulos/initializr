@@ -64,7 +64,9 @@ public class GraphQlProjectGenerationConfiguration {
             // Where React and Vite serve a front end while it is developed
             properties.add("spring.graphql.cors.allowed-origins", "http://localhost:3000,http://localhost:5173");
             // A query can follow the links of many records, which would ask the database for each of them
-            properties.add("spring.jpa.properties.hibernate.default_batch_fetch_size", 100);
+            if (!new GraphQlSchema(this.description).getEntities().stream().allMatch(DomainClassDescription::isInMongo)) {
+                properties.add("spring.jpa.properties.hibernate.default_batch_fetch_size", 100);
+            }
         };
     }
 

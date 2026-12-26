@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import static java.lang.reflect.Modifier.*;
 import static org.atteo.evo.inflector.English.plural;
@@ -63,9 +64,9 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
 
             boolean saves = operations.contains(McpOperation.CREATE) || operations.contains(McpOperation.UPDATE);
             EntityAccess access = EntityAccess.of(this.description, domainClassDescription);
-            access.addFields(mcpServiceTypeDeclaration, saves);
+            access.addFields(mcpServiceTypeDeclaration, saves, operations.contains(McpOperation.DELETE));
             if (operations.contains(McpOperation.GET_ALL)) {
-                addFindAllMethod(className, access, mcpServiceTypeDeclaration);
+                addFindAllMethod(domainClassDescription, access, mcpServiceTypeDeclaration);
             }
             if (operations.contains(McpOperation.GET_BY_ID)) {
                 addGetEntityByIdMethod(domainClassDescription, access, mcpServiceTypeDeclaration);
@@ -80,7 +81,9 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
                 addDeleteEntityByIdMethod(domainClassDescription, access, mcpServiceTypeDeclaration);
             }
             if (saves) {
-                addToEntityMethod(domainClassDescription, mcpServiceTypeDeclaration);
+                if (!received(domainClassDescription).isDto()) {
+                    addToEntityMethod(domainClassDescription, mcpServiceTypeDeclaration);
+                }
                 access.addHelpers(mcpServiceTypeDeclaration);
             }
         }
@@ -90,13 +93,14 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
                 sourceCode);
     }
 
-    private void addFindAllMethod(String className, EntityAccess access, JavaTypeDeclaration type) {
+    private void addFindAllMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
+        String className = entity.getClassName();
         addTool(type, "get-" + separate(plural(className), "-"), "Returns all " + separate(plural(className), " "), true, false, access,
                 JavaMethodDeclaration.method("getAll" + plural(className))
                         .modifiers(PUBLIC)
                         .returning("java.util.List")
-                        .returnGenerics(getDomainClass(className))
-                        .body(CodeBlock.ofStatement("return $L", access.findAll())));
+                        .returnGenerics(returned(entity).type())
+                        .body(EntityAccess.returning(returned(entity).fromAll(access.findAll()))));
     }
 
     private void addGetEntityByIdMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
@@ -104,32 +108,30 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
         addTool(type, "get-" + separate(className, "-") + "-by-id", "Returns the " + words(className) + " with this " + words(keyOf(entity)), true, false, access,
                 JavaMethodDeclaration.method("get" + className + "ById")
                         .modifiers(PUBLIC)
-                        .returning(getDomainClass(className))
+                        .returning(returned(entity).type())
                         .parameters(keyParameter(entity, "The " + words(keyOf(entity)) + " of the " + words(entity.getClassName())))
-                        .body(CodeBlock.ofStatement("return $L", access.find(keyOf(entity)))));
+                        .body(returned(entity).returnFrom(access.find(keyOf(entity)))));
     }
 
     private void addCreateEntityMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
         String className = entity.getClassName();
         List<Parameter> parameters = new ArrayList<>();
-        String record = "new" + className;
         CodeBlock.Builder code = CodeBlock.builder();
-        if (entity.isPrimaryKeyGenerated() && EntityAccess.hasServices(this.description)) {
-            record = toEntityCall(entity);
-        } else {
-            code.addStatement("$T $L = $L", ClassName.of(getDomainClass(className)), record, toEntityCall(entity));
-        }
-        if (!entity.isPrimaryKeyGenerated()) {
-            String key = keyOf(entity);
+        String key = keyOf(entity);
+        boolean hasKey = !entity.isPrimaryKeyGenerated();
+        if (hasKey) {
             parameters.add(keyParameter(entity, "The " + words(key) + " of the new " + words(className)));
+        }
+        parameters.addAll(valueParameters(entity, true));
+        CodeBlock record = toRecord(entity, access, "new", hasKey, parameters, code);
+        if (hasKey && !received(entity).isDto()) {
             code.addStatement("$L.set$L($L)", record, StringUtils.capitalize(key), key);
         }
-        code.add(access.save(record, "return "));
-        parameters.addAll(valueParameters(entity, true));
+        code.add(access.save(record, returned(entity)::returnFrom));
         addTool(type, "create-" + separate(className, "-"), "Creates a new " + words(className) + " and returns it", false, false, access,
                 JavaMethodDeclaration.method("create" + className)
                         .modifiers(PUBLIC)
-                        .returning(getDomainClass(className))
+                        .returning(returned(entity).type())
                         .parameters(parameters.toArray(Parameter[]::new))
                         .body(code.build()));
     }
@@ -138,24 +140,21 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
         String className = entity.getClassName();
         List<Parameter> parameters = new ArrayList<>(List.of(keyParameter(entity, "The " + words(keyOf(entity)) + " of the " + words(entity.getClassName()))));
         parameters.addAll(valueParameters(entity, true));
-        String record = "changed" + className;
         CodeBlock.Builder code = CodeBlock.builder();
         boolean versioned = this.description.getLocking() == LockingType.OPTIMISTIC;
-        if (!versioned && EntityAccess.hasServices(this.description)) {
-            record = toEntityCall(entity);
-        } else {
-            code.addStatement("$T $L = $L", ClassName.of(getDomainClass(className)), record, toEntityCall(entity));
-        }
         if (versioned) {
             parameters.add(parameter("version", "java.lang.Long", List.of(),
                     "The version of the " + words(className) + " when it was read. If it has changed since, nothing is updated", false));
+        }
+        CodeBlock record = toRecord(entity, access, "changed", versioned, parameters, code);
+        if (versioned && !received(entity).isDto()) {
             code.addStatement("$L.setVersion(version)", record);
         }
-        code.add(access.update(record, keyOf(entity), "return "));
+        code.add(access.update(record, keyOf(entity), returned(entity)::returnFrom));
         addTool(type, "update-" + separate(className, "-"), "Changes a " + words(className) + " and returns it. What is left out stays the same", false, true, access,
                 JavaMethodDeclaration.method("update" + className)
                         .modifiers(PUBLIC)
-                        .returning(getDomainClass(className))
+                        .returning(returned(entity).type())
                         .parameters(parameters.toArray(Parameter[]::new))
                         .body(code.build()));
     }
@@ -176,65 +175,48 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
     }
 
     /**
-     * Adds a method that makes an entity of the parameters that create and update share. For linked entities it only
-     * sets the key, the rest is looked up when it is saved.
+     * Adds a method that makes an entity of the parameters that create and update share.
      */
     private void addToEntityMethod(DomainClassDescription entity, JavaTypeDeclaration type) {
         String className = entity.getClassName();
-        ClassName entityType = ClassName.of(getDomainClass(className));
-        // Not just the name of the entity, a field can have that name too
-        String made = "made" + className;
-        CodeBlock.Builder code = CodeBlock.builder().addStatement("$T $L = new $T()", entityType, made, entityType);
-        for (FieldDescription field : valuesOf(entity)) {
-            code.addStatement("$L.set$L($L)", made, StringUtils.capitalize(field.getFieldName()), field.getFieldName());
-        }
-        for (AssociationField link : linksOf(entity)) {
-            ClassName linkedType = ClassName.of(getDomainClass(link.type()));
-            String key = StringUtils.capitalize(keyOf(getDescription(link.type())));
-            code.add("if ($L != null) {\n", link.keyParameter());
-            if (link.many()) {
-                code.addStatement("\t$T<$T> linked$L = new $T<>()", ClassName.of("java.util.List"), linkedType, StringUtils.capitalize(link.name()), ClassName.of("java.util.ArrayList"))
-                        .add("\tfor ($T linkedId : $L) {\n", ClassName.of(getDescription(link.type()).getPrimaryKeyField().getClassType()), link.keyParameter())
-                        .addStatement("\t\t$T linked$L = new $T()", linkedType, link.type(), linkedType)
-                        .addStatement("\t\tlinked$L.set$L(linkedId)", link.type(), key)
-                        .addStatement("\t\tlinked$L.add(linked$L)", StringUtils.capitalize(link.name()), link.type())
-                        .add("\t}\n")
-                        .addStatement("\t$L.set$L(linked$L)", made, StringUtils.capitalize(link.name()), StringUtils.capitalize(link.name()));
-            } else {
-                code.addStatement("\t$T linked$L = new $T()", linkedType, link.type(), linkedType)
-                        .addStatement("\tlinked$L.set$L($L)", link.type(), key, link.keyParameter())
-                        .addStatement("\t$L.set$L(linked$L)", made, StringUtils.capitalize(link.name()), link.type());
-            }
-            code.add("}\n");
-        }
-        code.addStatement("return $L", made);
         type.addMethodDeclaration(JavaMethodDeclaration.method("to" + className)
                 .modifiers(PRIVATE)
                 .returning(getDomainClass(className))
                 .parameters(valueParameters(entity, false).toArray(Parameter[]::new))
-                .body(code.build()));
+                // Not just the name of the entity, a field can have that name too
+                .body(Payload.toRecord(this.description, className, "made" + className, received(entity).values(), received(entity).links(), "")));
     }
 
-    private String toEntityCall(DomainClassDescription entity) {
-        return "to" + entity.getClassName() + "(" + String.join(", ", valueParameters(entity, false).stream().map(Parameter::getName).toList()) + ")";
+    /**
+     * Return the record that the parameters of a tool describe.
+     * @param isChanged whether something is set in it before it is saved, which needs a variable. A DTO has it already
+     */
+    private CodeBlock toRecord(DomainClassDescription entity, EntityAccess access, String verb, boolean isChanged, List<Parameter> parameters, CodeBlock.Builder code) {
+        String className = entity.getClassName();
+        Payload received = received(entity);
+        List<String> names = parameters.stream().map(Parameter::getName).toList();
+        CodeBlock record = received.isDto()
+                ? CodeBlock.of("new $T($L).to$L()", ClassName.of(received.type()), received.components().stream().map(Parameter::getName)
+                        .map(name -> names.contains(name) ? name : "null").collect(Collectors.joining(", ")), className)
+                : CodeBlock.of("to$L($L)", className, valueParameters(entity, false).stream().map(Parameter::getName).collect(Collectors.joining(", ")));
+        return isChanged && !received.isDto() ? EntityAccess.declare(getDomainClass(className), verb + className, record, code)
+                : access.refer(record, verb + className, code);
     }
 
     private List<Parameter> valueParameters(DomainClassDescription entity, boolean isTool) {
         List<Parameter> parameters = new ArrayList<>();
         String name = words(entity.getClassName());
-        for (FieldDescription field : valuesOf(entity)) {
+        for (FieldDescription field : received(entity).values()) {
             parameters.add(isTool ? parameter(field.getFieldName(), field.getClassType(), List.of(), "The " + words(field.getFieldName()) + " of the " + name, false)
                     : Parameter.of(field.getFieldName(), field.getClassType()));
         }
-        for (AssociationField link : linksOf(entity)) {
-            FieldDescription key = getDescription(link.type()).getPrimaryKeyField();
-            String type = link.many() ? "java.util.List" : key.getClassType();
-            List<String> generics = link.many() ? List.of(key.getClassType()) : List.of();
+        for (AssociationField link : received(entity).links()) {
+            FieldDescription key = Payload.keyOf(this.description, link.type());
+            Parameter plain = Payload.parameterOf(this.description, link);
             String text = link.many()
                     ? "The " + words(plural(key.getFieldName())) + " of all " + words(link.name()) + " of the " + name
                     : "The " + words(key.getFieldName()) + " of the " + words(link.name()) + " of the " + name;
-            parameters.add(isTool ? parameter(link.keyParameter(), type, generics, text, false)
-                    : Parameter.of(link.keyParameter(), type, generics));
+            parameters.add(isTool ? parameter(plain.getName(), plain.getType(), plain.getGenerics(), text, false) : plain);
         }
         return parameters;
     }
@@ -271,18 +253,12 @@ public class McpServiceSourceCodeContributor<T extends TypeDeclaration, C extend
         type.addMethodDeclaration(method);
     }
 
-    private List<FieldDescription> valuesOf(DomainClassDescription entity) {
-        return entity.getFields().stream().filter(field -> field != entity.getPrimaryKeyField()).toList();
+    private Payload received(DomainClassDescription entity) {
+        return Payload.received(this.description, entity);
     }
 
-    private List<AssociationField> linksOf(DomainClassDescription entity) {
-        // JPA only saves an association from the side that owns it
-        return AssociationField.of(entity.getClassName(), this.description.getAssotiationDescriptions()).stream()
-                .filter(AssociationField::isOwner).toList();
-    }
-
-    private DomainClassDescription getDescription(String className) {
-        return this.domainClassDescriptions.stream().filter(entity -> entity.getClassName().equals(className)).findFirst().orElseThrow();
+    private Payload returned(DomainClassDescription entity) {
+        return Payload.returned(this.description, entity);
     }
 
     private String keyOf(DomainClassDescription entity) {

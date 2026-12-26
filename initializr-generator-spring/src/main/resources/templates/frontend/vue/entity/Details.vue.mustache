@@ -1,0 +1,48 @@
+{{=<% %>=}}
+<%#entity%>
+<script setup>
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { find } from '../../api'
+import DeleteButton from '../../components/DeleteButton.vue'
+<%#yesNo%>
+import YesNo from '../../components/YesNo.vue'
+<%/yesNo%>
+import { run } from '../../error'
+
+const { id } = useRoute().params
+const router = useRouter()
+document.title = `<%itemTitle%> ${id}`
+const record = ref(null)
+
+run(async () => {
+  record.value = await find('/<%path%>', id)
+})
+</script>
+
+<template>
+  <main v-if="record" class="<%css.main%>">
+    <RouterLink class="<%css.crumb%>" to="/<%path%>"><%itemsTitle%></RouterLink>
+    <div class="<%css.top%>">
+      <h1 class="<%css.title%>"><%itemTitle%> {{ record.<%keyName%> }}</h1>
+      <div class="<%css.buttons%>">
+        <RouterLink class="<%css.button%>" :to="`/<%path%>/edit/${<%keyPath%>}`">Edit</RouterLink>
+        <DeleteButton class="<%css.dangerButton%>" path="/<%path%>" :id="record.<%keyName%>" item="<%item%>" @deleted="router.replace('/<%path%>')" />
+      </div>
+    </div>
+    <dl class="<%css.details%>">
+<%#shown%>
+      <div class="<%css.detail%>">
+        <dt class="<%css.label%>"><%label%></dt>
+<%#checkbox%>
+        <dd class="<%css.value%>"><YesNo :value="record.<%name%>" /></dd>
+<%/checkbox%>
+<%^checkbox%>
+        <dd class="<%css.value%>">{{ <%scriptText%> }}</dd>
+<%/checkbox%>
+      </div>
+<%/shown%>
+    </dl>
+  </main>
+</template>
+<%/entity%>

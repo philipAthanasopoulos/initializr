@@ -1,0 +1,25 @@
+{{=<% %>=}}
+<script setup>
+import menu from '../menu'
+</script>
+
+<template>
+  <main>
+    <div class="<%css.hero%>">
+      <div class="<%css.heroBox%>">
+        <h1 class="<%css.heroTitle%>"><%title%></h1>
+<%#intro%>
+        <p class="<%css.heroText%>"><%intro%></p>
+<%/intro%>
+      </div>
+    </div>
+    <div class="<%css.main%>">
+      <ul class="<%css.list%>">
+        <li v-for="{ path, items, item } in menu" :key="path" class="<%css.listItem%>">
+          <RouterLink class="<%css.listLink%>" :to="path">{{ items }}</RouterLink>
+          <RouterLink class="<%css.plainButton%>" :to="`${path}/add`">Add {{ item }}</RouterLink>
+        </li>
+      </ul>
+    </div>
+  </main>
+</template>

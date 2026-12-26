@@ -1,0 +1,51 @@
+{{=<% %>=}}
+<%#entity%>
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, '<%path%>', ~{::main})}">
+  <head>
+    <title><%itemsTitle%></title>
+  </head>
+  <body>
+    <main class="<%css.main%>">
+      <div class="<%css.top%>">
+        <h1 class="<%css.title%>"><%itemsTitle%></h1>
+        <a class="<%css.button%>" th:href="@{/<%path%>/add}">Add <%item%></a>
+      </div>
+      <p class="<%css.empty%>" th:if="${#lists.isEmpty(<%models%>)}">No <%items%> yet.</p>
+      <div class="<%css.tableBox%>" th:unless="${#lists.isEmpty(<%models%>)}">
+        <table class="<%css.table%>">
+          <thead>
+            <tr>
+<%#shown%>
+              <th scope="col"<%#number%> class="<%css.number%>"<%/number%>><%label%></th>
+<%/shown%>
+              <th scope="col" aria-label="Actions"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="<%model%> : ${<%models%>}">
+<%#shown%>
+<%#key%>
+              <td<%#number%> class="<%css.number%>"<%/number%><%#unbroken%> class="<%css.unbroken%>"<%/unbroken%>><a class="<%css.idLink%>" th:href="@{/<%path%>/{id}(id=${<%model%>.<%name%>})}" th:text="${<%model%>.<%name%>}"></a></td>
+<%/key%>
+<%#checkbox%>
+              <td><span th:text="${<%model%>.<%name%>} ? 'Yes' : 'No'" th:class="${<%model%>.<%name%>} ? '<%css.yes%>' : '<%css.no%>'"></span></td>
+<%/checkbox%>
+<%#plain%>
+              <td<%#number%> class="<%css.number%>"<%/number%><%#unbroken%> class="<%css.unbroken%>"<%/unbroken%> th:text="${<%pageText%>}"></td>
+<%/plain%>
+<%/shown%>
+              <td class="<%css.actions%>">
+                <a class="<%css.action%>" th:href="@{/<%path%>/edit/{id}(id=${<%model%>.<%keyName%>})}">Edit</a>
+                <form class="<%css.inlineForm%>" th:action="@{/<%path%>/delete/{id}(id=${<%model%>.<%keyName%>})}" method="post" th:hx-confirm="|Delete <%item%> ${<%model%>.<%keyName%>}?|">
+                  <button class="<%css.dangerAction%>">Delete</button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </body>
+</html>
+<%/entity%>

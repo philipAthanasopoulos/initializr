@@ -1,0 +1,29 @@
+{{=<% %>=}}
+<script setup>
+import { error } from './error'
+import menu from './menu'
+</script>
+
+<template>
+  <header class="<%css.header%>">
+    <nav class="<%css.nav%>" aria-label="Main">
+      <RouterLink class="<%css.brand%>" to="/">
+<%#logo%>
+        <img class="<%css.logo%>" src="/<%logo%>" alt="<%title%>" />
+<%/logo%>
+<%^logo%>
+        <%title%>
+<%/logo%>
+      </RouterLink>
+      <ul class="<%css.links%>">
+        <li v-for="{ path, items } in menu" :key="path" class="<%css.item%>">
+          <RouterLink class="<%css.link%>" :to="path" :aria-current="`${$route.path}/`.startsWith(`${path}/`) ? 'page' : null">{{ items }}</RouterLink>
+        </li>
+      </ul>
+    </nav>
+  </header>
+  <div class="<%css.errorBox%>" role="alert">
+    <p v-if="error" class="<%css.error%>">{{ error }}</p>
+  </div>
+  <RouterView :key="$route.fullPath" />
+</template>

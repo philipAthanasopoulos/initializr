@@ -41,6 +41,8 @@ class ApplicationPropertiesProjectGenerationConfigurationTests {
 
 	private final MutableProjectDescription description = new MutableProjectDescription();
 
+	private String platformVersion = "4.0.0";
+
 	@TempDir
 	Path directory;
 
@@ -73,11 +75,29 @@ class ApplicationPropertiesProjectGenerationConfigurationTests {
 			.noneMatch((line) -> line.contains("cache.size"));
 	}
 
+	@Test
+	void mongodbNeedsNoDataSource() {
+		this.description.setArtifactId("my-library");
+		assertProperties("data-mongodb")
+			.contains("spring.mongodb.uri=${MONGODB_URI:mongodb://localhost:27017/my_library}",
+					"spring.mongodb.representation.uuid=standard")
+			.noneMatch((line) -> line.contains("datasource"));
+		assertProperties("data-jpa").contains("spring.datasource.url=${JDBC_DATABASE_URL}")
+			.anyMatch((line) -> line.startsWith("spring.mongodb.uri="));
+	}
+
+	@Test
+	void mongodbHasOtherSettingsInSpringBoot3() {
+		this.platformVersion = "3.5.9";
+		assertProperties("data-mongodb").contains("spring.data.mongodb.uuid-representation=standard")
+			.anyMatch((line) -> line.startsWith("spring.data.mongodb.uri="));
+	}
+
 	private ListAssert<String> assertProperties(String dependency) {
 		this.description.addDependency(dependency, Dependency.withCoordinates("com.example", dependency));
 		this.description.setLanguage(new JavaLanguage());
 		this.description.setBuildSystem(new MavenBuildSystem());
-		this.description.setPlatformVersion(Version.parse("4.0.0"));
+		this.description.setPlatformVersion(Version.parse(this.platformVersion));
 		return assertThat(new ProjectAssetTester().withIndentingWriterFactory()
 			.withConfiguration(ApplicationPropertiesProjectGenerationConfiguration.class,
 					SourceCodeProjectGenerationConfiguration.class, JavaProjectGenerationConfiguration.class)

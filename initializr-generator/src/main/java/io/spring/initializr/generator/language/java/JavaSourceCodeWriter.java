@@ -109,11 +109,15 @@ public class JavaSourceCodeWriter implements SourceCodeWriter<JavaSourceCode> {
                 writeAnnotations(writer, type, writer::println);
                 writeModifiers(writer, TYPE_MODIFIERS, type.getModifiers());
 
+                boolean isRecord = type.getRecordComponents() != null;
                 if (!Modifier.isInterface(type.getModifiers())) {
-                    writer.print("class ");
+                    writer.print(isRecord ? "record " : "class ");
                 }
 
                 writer.print(type.getName());
+                if (isRecord) {
+                    writeRecordComponents(writer, type.getRecordComponents());
+                }
 
                 if (type.getExtends() != null) {
                     writer.print(" extends " + getUnqualifiedName(type.getExtends()));
@@ -151,6 +155,18 @@ public class JavaSourceCodeWriter implements SourceCodeWriter<JavaSourceCode> {
                 writer.println("}");
             }
         }
+    }
+
+    private void writeRecordComponents(IndentingWriter writer, List<Parameter> components) {
+        writer.println("(");
+        writer.indented(() -> {
+            Iterator<Parameter> it = components.iterator();
+            while (it.hasNext()) {
+                writeParameters(writer, List.of(it.next()));
+                writer.println(it.hasNext() ? "," : "");
+            }
+        });
+        writer.print(")");
     }
 
     private void writeImplements(JavaTypeDeclaration type, IndentingWriter writer) {
@@ -275,6 +291,9 @@ public class JavaSourceCodeWriter implements SourceCodeWriter<JavaSourceCode> {
             imports.addAll(typeDeclaration.getExtendedClassNameGenerics());
             imports.addAll(typeDeclaration.getImplements());
             imports.addAll(appendImports(typeDeclaration.annotations().values(), Annotation::getImports));
+            if (typeDeclaration.getRecordComponents() != null) {
+                typeDeclaration.getRecordComponents().forEach((component) -> addImports(component, imports));
+            }
             for (JavaFieldDeclaration fieldDeclaration : typeDeclaration.getFieldDeclarations()) {
                 imports.add(fieldDeclaration.getReturnType());
                 if (fieldDeclaration.getReturnTypeGenerics() != null) {
@@ -286,13 +305,7 @@ public class JavaSourceCodeWriter implements SourceCodeWriter<JavaSourceCode> {
                 imports.add(methodDeclaration.getReturnType());
                 imports.addAll(methodDeclaration.getReturnTypeGenerics());
                 imports.addAll(appendImports(methodDeclaration.annotations().values(), Annotation::getImports));
-                for (Parameter parameter : methodDeclaration.getParameters()) {
-                    imports.add(parameter.getType());
-                    if (parameter.getGenerics() != null) {
-                        imports.addAll(parameter.getGenerics());
-                    }
-                    imports.addAll(appendImports(parameter.annotations().values(), Annotation::getImports));
-                }
+                methodDeclaration.getParameters().forEach((parameter) -> addImports(parameter, imports));
                 if (methodDeclaration.getCode() != null) {
                     imports.addAll(methodDeclaration.getCode().getImports());
                 }
@@ -302,6 +315,14 @@ public class JavaSourceCodeWriter implements SourceCodeWriter<JavaSourceCode> {
                 .filter((candidate) -> isImportCandidate(compilationUnit, candidate))
                 .sorted()
                 .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private void addImports(Parameter parameter, List<String> imports) {
+        imports.add(parameter.getType());
+        if (parameter.getGenerics() != null) {
+            imports.addAll(parameter.getGenerics());
+        }
+        imports.addAll(appendImports(parameter.annotations().values(), Annotation::getImports));
     }
 
     private <T> List<String> appendImports(Stream<T> candidates, Function<T, Collection<String>> mapping) {

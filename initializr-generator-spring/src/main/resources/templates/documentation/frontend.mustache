@@ -1,0 +1,36 @@
+### The pages
+{{#inBrowser}}
+The `frontend` folder has the pages, made with {{#react}}React{{/react}}{{^react}}Vue{{/react}} and Vite. They get their records from the REST controllers. You need [Node.js](https://nodejs.org) {{#react}}22.22{{/react}}{{^react}}22.12{{/react}} or newer.
+
+To work on them, run the application, and next to it:
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+They are then at http://localhost:5173, and a change shows up as soon as you save it.
+
+To make them part of the application, build them before you start or package it. They are then at http://localhost:8000 too:
+
+```
+npm run build
+```
+
+The colors are in `frontend/src/theme.css`, and the files in `frontend/public` keep their names, like the logo.
+{{/inBrowser}}
+{{^inBrowser}}
+With the application running, the pages are at http://localhost:8000. They are in `src/main/resources/templates`, and `layout.html` is around all of them. The colors are in `src/main/resources/static/css/theme.css`.
+{{#tailwind}}
+
+`static/css/app.css` only has the classes of Tailwind CSS that the pages use. After you use others, make it again. You need [Node.js](https://nodejs.org) 20 or newer for that:
+
+```
+npm install
+npm run build
+```
+
+While you work on the pages, `npm run watch` does it with every change.
+{{/tailwind}}
+{{/inBrowser}}

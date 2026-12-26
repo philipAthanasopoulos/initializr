@@ -58,13 +58,27 @@ class DatabaseComposeProjectGenerationConfigurationTests {
         assertThat(project).textFile("HELP.md").contains("   JDBC_DATABASE_URL=jdbc:oracle:thin:@localhost:1521/XEPDB1");
     }
 
+    @Test
+    void mongodbRunsNextToAnSqlDatabase() {
+        ProjectStructure project = generate(null, "my-library", "postgresql", "data-mongodb");
+        assertThat(project).textFile("compose.yaml").contains("    image: 'postgres:18'", """
+                  mongodb:
+                    image: 'mongo:9.0'
+                    environment:
+                      - 'MONGO_INITDB_DATABASE=my_library'
+                    ports:
+                      - '127.0.0.1:27017:27017'
+                """);
+        assertThat(project).textFile("HELP.md").contains("### PostgreSQL 18", "### MongoDB 9.0").doesNotContain("{{");
+    }
+
     @ParameterizedTest
     @MethodSource
     void everyVersionHasAnImage(Database database, String version) {
         ProjectStructure project = generate(version, "library", database.getId());
         assertThat(project.getProjectDirectory().resolve("compose.yaml")).content()
                 .containsPattern("\n    image: '[a-z./-]+:" + version + "(-latest)?'\n");
-        assertThat(project).textFile("HELP.md").contains("   docker compose up -d");
+        assertThat(project.getProjectDirectory().resolve("HELP.md")).content().contains("docker compose up -d");
     }
 
     static Stream<Arguments> everyVersionHasAnImage() {
@@ -72,12 +86,15 @@ class DatabaseComposeProjectGenerationConfigurationTests {
                 .flatMap((database) -> database.getVersions().stream().map((version) -> Arguments.of(database, version)));
     }
 
-    private ProjectStructure generate(String version, String artifactId, String database) {
+    private ProjectStructure generate(String version, String artifactId, String... databases) {
         MutableProjectDescription description = new MutableProjectDescription();
         description.setArtifactId(artifactId);
         description.setBuildSystem(new MavenBuildSystem());
         description.setDatabaseVersion(version);
-        description.addDependency(database, Dependency.withCoordinates("com.example", database));
+        description.setMongodbVersion(version);
+        for (String database : databases) {
+            description.addDependency(database, Dependency.withCoordinates("com.example", database));
+        }
         return new ProjectAssetTester().withIndentingWriterFactory()
                 .withConfiguration(DatabaseComposeProjectGenerationConfiguration.class,
                         HelpDocumentProjectGenerationConfiguration.class)

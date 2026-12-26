@@ -24,11 +24,18 @@ import io.spring.initializr.generator.buildsystem.gradle.GradleBuildSystem;
 import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.AssociationType;
 import io.spring.initializr.generator.project.CloudProvider;
+import io.spring.initializr.generator.project.CssLibrary;
+import io.spring.initializr.generator.project.Database;
 import io.spring.initializr.generator.project.DomainClassDescription;
+import io.spring.initializr.generator.project.DtoDescription;
+import io.spring.initializr.generator.project.DtoDescription.Use;
 import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.Frontend;
+import io.spring.initializr.generator.project.IdStrategy;
 import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.PackageStructure;
 import io.spring.initializr.generator.project.ProjectDescription;
+import io.spring.initializr.generator.project.WebServer;
 import io.spring.initializr.generator.test.InitializrMetadataTestBuilder;
 import io.spring.initializr.generator.version.Version;
 import io.spring.initializr.generator.version.VersionRange;
@@ -412,6 +419,235 @@ class DefaultProjectRequestToDescriptionConverterTests {
 	}
 
 	@Test
+	void convertWhenFieldIsTheKeyOfARelationshipShouldThrowException() {
+		ProjectRequest request = createProjectRequest();
+		request.setDomainClassDescriptions(List.of(entity("Author", "id"), entity("Book", "id", "authorId")));
+		request.setAssociationDescriptions(
+				List.of(new AssociationDescription("Author", "Book", AssociationType.ONE_TO_MANY)));
+		assertInvalid("Entity 'Book' can't have a field 'authorId', because a relationship already adds it", request);
+		request.setAssociationDescriptions(
+				List.of(new AssociationDescription("Author", "Book", AssociationType.MANY_TO_ONE)));
+		assertThat(this.converter.convert(request, this.metadata).getAssotiationDescriptions()).hasSize(1);
+	}
+
+	@Test
+	void convertWhenDtoIsInvalidShouldThrowException() {
+		assertInvalidDto("Entity 'Book' has more than one DTO that is received", "id", dto("A", Use.BOTH),
+				dto("B", Use.RECEIVED));
+		assertInvalidDto("Entity 'Book' has more than one DTO that is returned", "id", dto("A", Use.RETURNED),
+				dto("B", Use.RETURNED));
+		assertInvalidDto("Every DTO needs a name", "id", dto("", Use.BOTH));
+		assertInvalidDto("Invalid DTO name 'Book Dto'", "id", dto("Book Dto", Use.BOTH));
+		for (String name : List.of("Book", "AUTHOR", "BookService", "AuthorController")) {
+			assertInvalidDto("The name of the DTO '" + name + "' is already taken", "id", dto(name, Use.BOTH));
+		}
+		assertInvalidDto("DTO 'BookDto' has no fields", "id", new DtoDescription(null, Use.BOTH, List.of()));
+		assertInvalidDto("DTO 'BookDto' has an unknown field 'price', choose from these: id, title, authorId", "id",
+				dto(null, Use.BOTH, "id", "price"));
+		assertInvalidDto("DTO 'BookDto' needs the primary key 'id'", "id", dto(null, Use.BOTH, "title"));
+		assertInvalidDto("DTO 'BookResponse' needs the primary key 'id'", "id", dto(null, Use.RETURNED, "title"));
+		assertInvalidDto("DTO 'BookDto' can't have a field 'hashCode', because Java uses this name itself", "hashCode",
+				dto(null, Use.BOTH));
+	}
+
+	@Test
+	void convertWhenReceivedDtoHasNoGeneratedKeyShouldBeValid() {
+		ProjectRequest request = createDtoRequest("id", dto(null, Use.RECEIVED, "title"));
+		assertThat(this.converter.convert(request, this.metadata).getDomainClassDescriptions().get(0).getReceivedDto())
+			.isNotNull();
+		// This one has to come from whoever makes the book
+		request.getDomainClassDescriptions().get(0).getFields().get(0).setClassType("java.lang.String");
+		assertInvalid("DTO 'BookRequest' needs the primary key 'id'", request);
+	}
+
+	@Test
+	void convertWhenOnlyMongodbIsChosenShouldUseItForAllEntities() {
+		InitializrMetadata metadata = createDatabaseMetadata();
+		ProjectRequest request = createProjectRequest();
+		request.setDependencies(List.of("data-mongodb"));
+		request.setDomainClassDescriptions(List.of(entity("Book", "id"), entity("Event", "id")));
+		assertThat(this.converter.convert(request, metadata).getDomainClassDescriptions())
+			.allMatch(DomainClassDescription::isInMongo);
+		request.setTransactional(true);
+		assertInvalid("Transactions need an SQL database", request, metadata);
+		request.setTransactional(false);
+		request.setLocking(LockingType.PESSIMISTIC);
+		assertInvalid("Pessimistic locking needs an SQL database", request, metadata);
+	}
+
+	@Test
+	void convertWhenBothDatabasesAreChosenShouldOnlyUseMongodbWhenAsked() {
+		InitializrMetadata metadata = createDatabaseMetadata();
+		ProjectRequest request = createProjectRequest();
+		request.setDependencies(List.of("data-jpa", "data-mongodb"));
+		request.setTransactional(true);
+		DomainClassDescription event = entity("Event", "id");
+		request.setDomainClassDescriptions(List.of(entity("Book", "id"), event));
+		assertThat(this.converter.convert(request, metadata).getDomainClassDescriptions())
+			.noneMatch(DomainClassDescription::isInMongo);
+		event.setDatabase(Database.MONGODB);
+		assertThat(this.converter.convert(request, metadata).getDomainClassDescriptions())
+			.extracting(DomainClassDescription::isInMongo)
+			.containsExactly(false, true);
+		request.setAssociationDescriptions(
+				List.of(new AssociationDescription("Book", "Event", AssociationType.ONE_TO_MANY)));
+		assertInvalid("There can't be a relationship between 'Book' and 'Event', because only one of them is in MongoDB",
+				request, metadata);
+		request.setDependencies(List.of("data-jpa"));
+		assertInvalid("Entity 'Event' is in MONGODB, which this project does not use", request, metadata);
+	}
+
+	@Test
+	void convertWhenAllEntitiesAreInMongodbShouldRefuseAnSqlDatabase() {
+		InitializrMetadata metadata = createDatabaseMetadata();
+		metadata.getDependencies().get("data-jpa").setAliases(List.of("jpa"));
+		metadata.getDependencies().validate();
+		String message = "All entities are in MongoDB, so this project can't have an SQL database. "
+				+ "Remove these dependencies: ";
+		ProjectRequest request = createProjectRequest();
+		request.setDependencies(List.of("postgresql", "data-jpa", "jpa", "data-mongodb"));
+		assertThat(this.converter.convert(request, metadata).getDomainClassDescriptions()).isEmpty();
+		DomainClassDescription book = entity("Book", "id");
+		DomainClassDescription event = entity("Event", "id");
+		request.setDomainClassDescriptions(List.of(book, event));
+		event.setDatabase(Database.MONGODB);
+		assertThat(this.converter.convert(request, metadata).getDomainClassDescriptions()).hasSize(2);
+		book.setDatabase(Database.MONGODB);
+		assertInvalid(message + "postgresql, data-jpa", request, metadata);
+		// Without JPA, they are all in MongoDB, also if they don't ask for it
+		book.setDatabase(null);
+		event.setDatabase(null);
+		request.setDependencies(List.of("postgresql", "data-mongodb"));
+		assertInvalid(message + "postgresql", request, metadata);
+	}
+
+	@Test
+	void convertShouldSetIdStrategyThatTheDatabaseHas() {
+		InitializrMetadata metadata = createDatabaseMetadata();
+		ProjectRequest request = createProjectRequest();
+		assertThat(this.converter.convert(request, metadata).getIdStrategy()).isEqualTo(IdStrategy.AUTO);
+		request.setIdStrategy(IdStrategy.SEQUENCE);
+		request.setDependencies(List.of("data-jpa", "postgresql"));
+		assertThat(this.converter.convert(request, metadata).getIdStrategy()).isEqualTo(IdStrategy.SEQUENCE);
+		request.setDependencies(List.of("data-jpa", "mysql"));
+		assertInvalid("The id strategy SEQUENCE does not work with 'mysql', which has no sequences", request, metadata);
+		request.setIdStrategy(IdStrategy.IDENTITY);
+		assertThat(this.converter.convert(request, metadata).getIdStrategy()).isEqualTo(IdStrategy.IDENTITY);
+		request.setDependencies(List.of("data-mongodb"));
+		assertInvalid("The id strategy IDENTITY needs an SQL database", request, metadata);
+	}
+
+	@Test
+	void convertShouldSetTheLookOfThePages() {
+		ProjectRequest request = createProjectRequest();
+		ProjectDescription description = this.converter.convert(request, this.metadata);
+		assertThat(description.getFrontend()).isEqualTo(Frontend.THYMELEAF);
+		assertThat(description.getCssLibrary()).isEqualTo(CssLibrary.TAILWIND);
+		assertThat(description.getPalette()).containsExactly("#16324f", "#1f7a6d", "#f4f2ec");
+		assertThat(description.getLogo()).isNull();
+		request.setFrontend(Frontend.VUE);
+		request.setCssLibrary(CssLibrary.BOOTSTRAP);
+		request.setPalette(List.of("#ABCDEF", "#1f7a6d", "#ffffff", "#000000"));
+		request.setLogo("data:image/png;base64,iVBORw0KGgo=");
+		description = this.converter.convert(request, this.metadata);
+		assertThat(description.getFrontend()).isEqualTo(Frontend.VUE);
+		assertThat(description.getCssLibrary()).isEqualTo(CssLibrary.BOOTSTRAP);
+		assertThat(description.getPalette()).containsExactly("#abcdef", "#1f7a6d", "#ffffff", "#000000");
+		assertThat(description.getLogo().extension()).isEqualTo("png");
+	}
+
+	@Test
+	void convertWithInvalidPaletteOrLogoShouldThrowException() {
+		ProjectRequest request = createProjectRequest();
+		request.setPalette(List.of("#16324f", "#1f7a6d"));
+		assertInvalid("A palette has 3 to 5 colors, not 2", request);
+		request.setPalette(List.of("#16324f", "#1f7a6d", "#fff;}"));
+		assertInvalid("Invalid color '#fff;}', write it like '#1f7a6d'", request);
+		request.setPalette(null);
+		request.setLogo("data:image/png;base64,<>");
+		assertInvalid("The logo is not valid base64", request);
+	}
+
+	@Test
+	void convertWhenPagesNeedARestControllerThatIsMissingShouldThrowException() {
+		DomainClassDescription book = entity("Book", "id");
+		book.setGenerateFrontendController(true);
+		ProjectRequest request = createProjectRequest();
+		request.setDomainClassDescriptions(List.of(book, entity("Author", "id")));
+		assertThat(this.converter.convert(request, this.metadata).getFrontend()).isEqualTo(Frontend.THYMELEAF);
+		request.setFrontend(Frontend.REACT);
+		assertInvalid("The REACT pages of entity 'Book' need its REST controller, turn on 'generateRestController'",
+				request);
+		book.setGenerateRestController(true);
+		assertThat(this.converter.convert(request, this.metadata).getFrontend()).isEqualTo(Frontend.REACT);
+	}
+
+	@Test
+	void convertWhenMongodbCanNotReferToAnEntityShouldThrowException() {
+		InitializrMetadata metadata = createDatabaseMetadata();
+		ProjectRequest request = createProjectRequest();
+		request.setDependencies(List.of("data-mongodb"));
+		DomainClassDescription orderItem = entity("Order_Item", "id");
+		request.setDomainClassDescriptions(List.of(orderItem, entity("Gift", "id")));
+		request.setAssociationDescriptions(
+				List.of(new AssociationDescription("Order_Item", "Gift", AssociationType.ONE_TO_MANY)));
+		assertInvalid("Entity 'Order_Item' can't have an underscore in its name, because another entity in MongoDB "
+				+ "refers to it", request, metadata);
+		request.setAssociationDescriptions(
+				List.of(new AssociationDescription("Order_Item", "Gift", AssociationType.MANY_TO_ONE)));
+		assertThat(this.converter.convert(request, metadata).getDomainClassDescriptions()).hasSize(2);
+		request.getDomainClassDescriptions().get(1).getFields().get(0).setClassType("java.time.LocalDate");
+		assertInvalid("Entity 'Gift' can't have a key of the type java.time.LocalDate, because another entity in "
+				+ "MongoDB refers to it", request, metadata);
+	}
+
+	@Test
+	void convertShouldSetMongodbVersionFromRequest() {
+		InitializrMetadata metadata = createDatabaseMetadata();
+		ProjectRequest request = createProjectRequest();
+		request.setMongodbVersion("8.0");
+		assertInvalid("MongoDB version '8.0' needs the dependency 'data-mongodb'", request, metadata);
+		request.setDependencies(List.of("data-mongodb"));
+		assertThat(this.converter.convert(request, metadata).getMongodbVersion()).isEqualTo("8.0");
+		request.setMongodbVersion("6");
+		assertInvalid("Unknown version '6' of data-mongodb, choose one of these: 9.0, 8.3, 8.0, 7.0", request,
+				metadata);
+	}
+
+	@Test
+	void convertShouldSetWebServerFromRequest() {
+		ProjectRequest request = createProjectRequest();
+		assertThat(this.converter.convert(request, this.metadata).getWebServer()).isEqualTo(WebServer.TOMCAT);
+		request.setWebServer(WebServer.JETTY);
+		assertThat(this.converter.convert(request, this.metadata).getWebServer()).isEqualTo(WebServer.JETTY);
+	}
+
+	private void assertInvalidDto(String message, String key, DtoDescription... dtos) {
+		assertInvalid(message, createDtoRequest(key, dtos));
+	}
+
+	private ProjectRequest createDtoRequest(String key, DtoDescription... dtos) {
+		DomainClassDescription book = entity("Book", key, "title");
+		book.getFields().get(0).setPrimaryKey(true);
+		book.setDtos(List.of(dtos));
+		ProjectRequest request = createProjectRequest();
+		request.setDomainClassDescriptions(List.of(book, entity("Author", "id")));
+		request.setAssociationDescriptions(
+				List.of(new AssociationDescription("Book", "Author", AssociationType.MANY_TO_ONE)));
+		return request;
+	}
+
+	private DtoDescription dto(String name, Use use, String... fields) {
+		return new DtoDescription(name, use, (fields.length > 0) ? List.of(fields) : null);
+	}
+
+	private InitializrMetadata createDatabaseMetadata() {
+		return InitializrMetadataTestBuilder.withDefaults()
+			.addDependencyGroup("data", "data-jpa", "data-mongodb", "mysql", "postgresql")
+			.build();
+	}
+
+	@Test
 	void convertWhenPathLeavesTheProjectShouldThrowException() {
 		for (String baseDir : List.of("../other", "a/../../other", "/other")) {
 			ProjectRequest request = createProjectRequest();
@@ -433,8 +669,12 @@ class DefaultProjectRequestToDescriptionConverterTests {
 	}
 
 	private void assertInvalid(String message, ProjectRequest request) {
+		assertInvalid(message, request, this.metadata);
+	}
+
+	private void assertInvalid(String message, ProjectRequest request, InitializrMetadata metadata) {
 		assertThatExceptionOfType(InvalidProjectRequestException.class)
-			.isThrownBy(() -> this.converter.convert(request, this.metadata))
+			.isThrownBy(() -> this.converter.convert(request, metadata))
 			.withMessage(message);
 	}
 

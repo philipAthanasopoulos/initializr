@@ -12,6 +12,7 @@ import io.spring.initializr.generator.project.ProjectDescription;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static java.lang.reflect.Modifier.PRIVATE;
@@ -32,7 +33,7 @@ class RepositoryAccess implements EntityAccess {
     private final String className;
     private final String repository;
     private final List<AssociationField> associations;
-    // JPA only saves an association from the side that owns it
+    // An association is only saved from the side that owns it
     private final List<AssociationField> links;
 
     RepositoryAccess(ProjectDescription description, DomainClassDescription entity) {
@@ -45,8 +46,12 @@ class RepositoryAccess implements EntityAccess {
     }
 
     @Override
-    public void addFields(JavaTypeDeclaration type, boolean saves) {
-        EntityAccess.addFields(type, Stream.concat(Stream.of(this.className), this.links.stream().filter(link -> saves).map(AssociationField::type))
+    public void addFields(JavaTypeDeclaration type, boolean saves, boolean deletes) {
+        EntityAccess.addFields(type, Stream.of(
+                        Stream.of(this.className),
+                        this.links.stream().filter(link -> saves).map(AssociationField::type),
+                        this.entity.isInMongo() && deletes ? getUsers().map(AssociationField::type) : Stream.<String>empty())
+                .flatMap(names -> names)
                 .distinct()
                 .map(name -> EntityAccess.field(repositoryOf(name), Layer.REPOSITORY.typeOf(this.description, name)))
                 .toList());
@@ -67,7 +72,12 @@ class RepositoryAccess implements EntityAccess {
     }
 
     @Override
-    public CodeBlock save(String record, String result) {
+    public CodeBlock refer(CodeBlock record, String variable, CodeBlock.Builder code) {
+        return EntityAccess.declare(Layer.DOMAIN.typeOf(this.description, this.className), variable, record, code);
+    }
+
+    @Override
+    public CodeBlock save(CodeBlock record, UnaryOperator<CodeBlock> result) {
         CodeBlock.Builder code = CodeBlock.builder();
         // Without this, a record with the same key would be overwritten
         String key = this.entity.getPrimaryKeyField().getFieldName();
@@ -82,51 +92,119 @@ class RepositoryAccess implements EntityAccess {
                     .add("}\n");
         }
         if (this.description.getLocking() == LockingType.OPTIMISTIC) {
-            // JPA takes a record that has a version for one that exists
+            // A record that has a version is taken for one that exists
             code.addStatement("$L.setVersion(null)", record);
         }
+        this.entity.getUniqueFields().stream().filter(RepositoryAccess::isText).map(RepositoryAccess::accessorOf).forEach(field -> code
+                .add("if ($S.equals($L.get$L())) {\n", "", record, field)
+                .addStatement("\t$L.set$L(null)", record, field)
+                .add("}\n"));
         addLinkCall(record, code);
-        return code.addStatement("$Lthis.$L.save($L)", result, this.repository, record).build();
+        return code.add(write(record, false, result)).build();
     }
 
     @Override
-    public CodeBlock update(String record, String id, String result) {
+    public CodeBlock update(CodeBlock record, String id, UnaryOperator<CodeBlock> result) {
         return update(record, id, result, find(id));
     }
 
-    CodeBlock update(String record, String id, String result, CodeBlock find) {
+    CodeBlock update(CodeBlock record, String id, UnaryOperator<CodeBlock> result, CodeBlock find) {
         String existing = "existing" + this.className;
         LockingType locking = this.description.getLocking();
         // With a lock before anything else, so that nothing it read before is out of date
         CodeBlock.Builder code = CodeBlock.builder().addStatement("$T $L = $L", ClassName.of(Layer.DOMAIN.typeOf(this.description, this.className)), existing,
-                locking == LockingType.PESSIMISTIC ? find("findByIdForUpdate", id) : find);
+                locking == LockingType.PESSIMISTIC && !this.entity.isInMongo() ? find("findByIdForUpdate", id) : find);
         if (locking == LockingType.OPTIMISTIC) {
             code.add("if ($L.getVersion() != null && !$L.getVersion().equals($L.getVersion())) {\n", record, record, existing)
                     .add("\t").add(refuse("CONFLICT", this.className + CHANGED))
                     .add("}\n");
         }
         addLinkCall(record, code);
+        List<String> uniqueTexts = this.entity.getUniqueFields().stream().filter(RepositoryAccess::isText).map(RepositoryAccess::accessorOf).toList();
         Stream.concat(
-                this.entity.getFields().stream().filter(field -> field != this.entity.getPrimaryKeyField()).map(FieldDescription::getFieldName),
-                this.links.stream().map(AssociationField::name)
-        ).map(StringUtils::capitalize).forEach(field -> code
-                .add("if ($L.get$L() != null) {\n", record, field)
-                .addStatement("\t$L.set$L($L.get$L())", existing, field, record, field)
-                .add("}\n"));
-        if (locking == LockingType.OPTIMISTIC) {
-            // Flushed here, because at the end of a transaction it is too late to catch it
-            return code.add("try {\n")
-                    .addStatement("\t$Lthis.$L.saveAndFlush($L)", result, this.repository, existing)
-                    .add("} catch ($T ex) {\n", ClassName.of("org.springframework.dao.OptimisticLockingFailureException"))
-                    .add("\t").add(refuse("CONFLICT", this.className + CHANGED))
-                    .add("}\n").build();
+                this.entity.getFields().stream().filter(field -> field != this.entity.getPrimaryKeyField()).map(RepositoryAccess::accessorOf),
+                this.links.stream().map(AssociationField::name).map(StringUtils::capitalize)
+        ).forEach(field -> {
+            CodeBlock value = CodeBlock.of("$L.get$L()", record, field);
+            code.add("if ($L != null) {\n", value)
+                    .addStatement("\t$L.set$L($L)", existing, field, uniqueTexts.contains(field) ? CodeBlock.of("$L.isEmpty() ? null : $L", value, value) : value)
+                    .add("}\n");
+        });
+        return code.add(write(CodeBlock.of("$L", existing), true, result)).build();
+    }
+
+    /**
+     * Return the statements that write a record, and tell what is wrong if the database refuses it.
+     */
+    private CodeBlock write(CodeBlock record, boolean isUpdate, UnaryOperator<CodeBlock> result) {
+        boolean checksVersion = isUpdate && this.description.getLocking() == LockingType.OPTIMISTIC;
+        List<String> unique = Stream.concat(
+                this.entity.getUniqueFields().stream().map(FieldDescription::getFieldName),
+                this.links.stream().filter(link -> link.relation().equals("OneToOne")).map(AssociationField::name)).toList();
+        if (!checksVersion && unique.isEmpty()) {
+            return result.apply(CodeBlock.of("this.$L.save($L)", this.repository, record));
         }
-        return code.addStatement("$Lthis.$L.save($L)", result, this.repository, existing).build();
+        // Flushed here, because at the end of a transaction it is too late to catch it
+        CodeBlock.Builder code = CodeBlock.builder().add("try {\n\t")
+                .add(result.apply(CodeBlock.of("this.$L.$L($L)", this.repository, this.entity.isInMongo() ? "save" : "saveAndFlush", record)));
+        if (checksVersion) {
+            code.add("} catch ($T ex) {\n", ClassName.of("org.springframework.dao.OptimisticLockingFailureException"))
+                    .add("\t").add(refuse("CONFLICT", this.className + CHANGED));
+        }
+        if (!unique.isEmpty()) {
+            addDuplicateCatch(code);
+            code.add("\t").add(refuse("CONFLICT", "Another " + this.className + " has this "
+                    + String.join(", ", unique).replaceAll(", ([^,]+)$", " or $1")));
+        }
+        return code.add("}\n").build();
+    }
+
+    /**
+     * Catch the error for a value that another record has. Only MongoDB has one of its own, so for the others it is told
+     * apart from that for a text that is too long, for example.
+     */
+    private void addDuplicateCatch(CodeBlock.Builder code) {
+        String start = "} catch ($T ex) {\n";
+        if (this.entity.isInMongo()) {
+            code.add(start, ClassName.of("org.springframework.dao.DuplicateKeyException"));
+            return;
+        }
+        if (this.description.getRequestedDependencies().containsKey("sqlite")) {
+            code.add(start, ClassName.of("org.springframework.orm.jpa.JpaSystemException"))
+                    .add("\tif (!ex.getMostSpecificCause().getMessage().contains($S)) {\n", "SQLITE_CONSTRAINT_UNIQUE");
+        } else {
+            code.add(start, ClassName.of("org.springframework.dao.DataIntegrityViolationException"))
+                    .add("\tif (!(ex.getCause() instanceof $T)) {\n", ClassName.of("org.hibernate.exception.ConstraintViolationException"));
+        }
+        code.add("\t\tthrow ex;\n\t}\n");
+    }
+
+    // An empty text, like that of a form, would count as the same value
+    private static boolean isText(FieldDescription field) {
+        return field.getClassType().equals("java.lang.String");
+    }
+
+    private static String accessorOf(FieldDescription field) {
+        return StringUtils.capitalize(field.getFieldName());
     }
 
     @Override
     public CodeBlock delete(String id) {
         CodeBlock delete = CodeBlock.ofStatement("this.$L.deleteById($L)", this.repository, id);
+        if (this.entity.isInMongo()) {
+            List<AssociationField> users = getUsers().toList();
+            if (users.isEmpty()) {
+                return delete;
+            }
+            // MongoDB would leave links to a record that is gone
+            String record = this.className.toLowerCase();
+            CodeBlock.Builder code = CodeBlock.builder().add("this.$L.findById($L).ifPresent(($L) -> {\n", this.repository, id, record);
+            users.forEach(user -> code
+                    .add("\tif (this.$L.$L($L)) {\n", repositoryOf(user.type()), RepositorySourceCodeContributor.nameExistsMethod(user.mappedBy()), record)
+                    .add("\t\t").add(refuse("CONFLICT", this.className + " is still in use"))
+                    .add("\t}\n"));
+            return code.add("\t").add(delete).add("});\n").build();
+        }
         // The database refuses to delete what another table refers to
         if (this.associations.stream().allMatch(AssociationField::isOwner)) {
             return delete;
@@ -145,7 +223,7 @@ class RepositoryAccess implements EntityAccess {
 
     @Override
     public void addTransaction(JavaMethodDeclaration method, boolean readOnly) {
-        if (this.description.isTransactional()) {
+        if (this.description.isTransactional() && !this.entity.isInMongo()) {
             method.annotations().add(TRANSACTIONAL, annotation -> {
                 if (readOnly) annotation.set("readOnly", true);
             });
@@ -190,7 +268,14 @@ class RepositoryAccess implements EntityAccess {
                 .body(code.build()));
     }
 
-    private void addLinkCall(String record, CodeBlock.Builder code) {
+    /**
+     * Return the fields for the entities that refer to this one.
+     */
+    private Stream<AssociationField> getUsers() {
+        return this.associations.stream().filter(association -> !association.isOwner());
+    }
+
+    private void addLinkCall(CodeBlock record, CodeBlock.Builder code) {
         if (!this.links.isEmpty()) {
             code.addStatement("loadLinks($L)", record);
         }

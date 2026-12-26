@@ -1,0 +1,22 @@
+{{#tailwind}}
+import tailwindcss from '@tailwindcss/vite'
+{{/tailwind}}
+{{#react}}
+import react from '@vitejs/plugin-react'
+{{/react}}
+{{^react}}
+import vue from '@vitejs/plugin-vue'
+{{/react}}
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  plugins: [{{#react}}react(){{/react}}{{^react}}vue(){{/react}}{{#tailwind}}, tailwindcss(){{/tailwind}}],
+  // The application, while you work on the pages
+  server: { proxy: { '/api/': 'http://localhost:8000' } },
+  build: {
+    // From here, the application serves them itself
+    outDir: '../src/main/resources/static',
+    emptyOutDir: true,
+    assetsDir: 'app',
+  },
+})

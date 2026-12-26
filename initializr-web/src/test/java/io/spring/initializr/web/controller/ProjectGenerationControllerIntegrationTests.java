@@ -70,7 +70,8 @@ class ProjectGenerationControllerIntegrationTests extends AbstractInitializrCont
 				    { "className": "Author", "generateRestController": true,
 				      "fields": [{ "fieldName": "id", "classType": "java.lang.Long", "type": "ignored" }] },
 				    { "className": "Book",
-				      "fields": [{ "fieldName": "id", "classType": "java.lang.Long" }] }
+				      "fields": [{ "fieldName": "id", "classType": "java.lang.Long" }],
+				      "dtos": [{ "use": "RETURNED" }, { "name": "NewBook", "use": "RECEIVED", "fields": ["authorId"] }] }
 				  ],
 				  "associationDescriptions": [
 				    { "firstClassName": "Author", "associationType": "ONE_TO_MANY", "secondClassName": "Book" }
@@ -81,6 +82,7 @@ class ProjectGenerationControllerIntegrationTests extends AbstractInitializrCont
 		String sources = "src/main/java/com/example/library/";
 		assertThat(project).containsFiles(sources + "controllers/api/AuthorController.java");
 		assertThat(project).textFile(sources + "domain/Author.java").contains("@OneToMany(mappedBy = \"author\")");
+		assertThat(project).containsFiles(sources + "dtos/BookResponse.java", sources + "dtos/NewBook.java");
 		// Left out or null, so these are the defaults of the metadata.
 		assertThat(project).mavenBuild()
 			.hasGroupId("com.example")

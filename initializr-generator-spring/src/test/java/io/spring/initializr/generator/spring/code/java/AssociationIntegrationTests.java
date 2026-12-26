@@ -3,20 +3,25 @@ package io.spring.initializr.generator.spring.code.java;
 import io.spring.initializr.generator.buildsystem.Dependency;
 import io.spring.initializr.generator.buildsystem.maven.MavenBuildSystem;
 import io.spring.initializr.generator.language.java.JavaLanguage;
+import io.spring.initializr.generator.project.Architecture;
 import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.AssociationType;
 import io.spring.initializr.generator.project.DomainClassDescription;
+import io.spring.initializr.generator.project.DtoDescription;
 import io.spring.initializr.generator.project.FieldDescription;
 import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.MutableProjectDescription;
 import io.spring.initializr.generator.spring.code.SourceCodeProjectGenerationConfiguration;
 import io.spring.initializr.generator.test.project.ProjectAssetTester;
 import io.spring.initializr.generator.version.Version;
+import jakarta.persistence.EntityManagerFactory;
+import org.assertj.core.api.ThrowingConsumer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -39,6 +44,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,24 +73,74 @@ class AssociationIntegrationTests {
     @ParameterizedTest
     @CsvSource({"false, false, NONE", "true, true, NONE", "true, false, OPTIMISTIC", "false, true, OPTIMISTIC", "false, true, PESSIMISTIC"})
     void associationsWorkInARunningProject(boolean useLombok, boolean transactional, LockingType locking) throws Exception {
+        run(generate(useLombok, transactional, locking), "" + locking + transactional, (context) -> {
+            useAssociations();
+            useTools(context);
+            if (locking == LockingType.OPTIMISTIC) {
+                useVersions();
+            }
+            if (locking == LockingType.PESSIMISTIC) {
+                waitForLock(context);
+            }
+        });
+    }
+
+    @ParameterizedTest
+    @EnumSource(Architecture.class)
+    void dtosWorkInARunningProject(Architecture architecture) throws Exception {
+        Path project = generate(false, false, LockingType.OPTIMISTIC, (description) -> {
+            description.setArchitecture(architecture);
+            description.getDomainClassDescriptions().forEach((entity) -> entity.setDtos(switch (entity.getClassName()) {
+                case "Author" -> List.of(new DtoDescription(null, DtoDescription.Use.RECEIVED, List.of("name", "passportId")),
+                        new DtoDescription("PublicAuthor", DtoDescription.Use.RETURNED, List.of("id")));
+                // Can be linked to without one
+                case "Genre" -> List.of();
+                default -> List.of(new DtoDescription());
+            }));
+        });
+        run(project, "dtos" + architecture, this::useDtos);
+    }
+
+    private void run(Path project, String database, ThrowingConsumer<ConfigurableApplicationContext> use) throws Exception {
         ClassLoader original = Thread.currentThread().getContextClassLoader();
-        try (URLClassLoader classLoader = new URLClassLoader(new URL[]{compile(generate(useLombok, transactional, locking)).toUri().toURL()}, original)) {
+        try (URLClassLoader classLoader = new URLClassLoader(new URL[]{compile(project).toUri().toURL()}, original)) {
             Thread.currentThread().setContextClassLoader(classLoader);
             try (ConfigurableApplicationContext context = new SpringApplicationBuilder(classLoader.loadClass("com.example.demo.DemoApplication"))
-                    .run("--server.port=0", "--spring.datasource.url=jdbc:h2:mem:" + locking + transactional, "--spring.jpa.hibernate.ddl-auto=create")) {
+                    .run("--server.port=0", "--spring.datasource.url=jdbc:h2:mem:" + database, "--spring.jpa.hibernate.ddl-auto=create")) {
                 this.address = "http://localhost:" + context.getEnvironment().getProperty("local.server.port") + "/api/";
-                useAssociations();
-                useTools(context);
-                if (locking == LockingType.OPTIMISTIC) {
-                    useVersions();
-                }
-                if (locking == LockingType.PESSIMISTIC) {
-                    waitForLock(context);
-                }
+                use.accept(context);
             }
         } finally {
             Thread.currentThread().setContextClassLoader(original);
         }
+    }
+
+    private void useDtos(ConfigurableApplicationContext context) throws Exception {
+        // Only what the DTO has is returned
+        call(200, "POST", "passports", "{'name': 'X1'}");
+        assertThat(call(200, "POST", "authors", "{'name': 'Ann', 'passportId': 1}")).isEqualTo("{\"id\":1,\"version\":0}");
+        assertThat(context.getBean(EntityManagerFactory.class).createEntityManager().createQuery("select a.name || a.passport.name from Author a", String.class).getSingleResult())
+                .isEqualTo("AnnX1");
+
+        call(200, "POST", "genres", "{'code': 'D', 'name': 'Drama'}");
+        call(200, "POST", "books", "{'name': 'Emma', 'authorId': 1, 'genreIds': ['D']}");
+        assertThat(call(200, "GET", "books", null)).isEqualTo("[{\"id\":1,\"name\":\"Emma\",\"authorId\":1,\"genreIds\":[\"D\"],\"version\":0}]");
+        call(400, "POST", "books", "{'authorId': 999}");
+
+        // An update only changes what is sent
+        assertThat(call(200, "PATCH", "books/1", "{'name': 'Dune', 'version': 0}")).contains("Dune", "\"authorId\":1", "\"genreIds\":[\"D\"]", "\"version\":1");
+        call(409, "PATCH", "books/1", "{'name': 'Stale', 'version': 0}");
+        assertThat(call(200, "PATCH", "books/1", "{'genreIds': []}")).contains("Dune", "\"genreIds\":[]");
+
+        call(200, "POST", "employees", "{'name': 'Boss'}");
+        assertThat(call(200, "POST", "employees", "{'name': 'Kim', 'employeeId': 1}")).contains("\"employeeId\":1");
+
+        // The tools take and return the same
+        call(200, "POST", "passports", "{'name': 'X2'}");
+        Object author = ReflectionTestUtils.invokeMethod(context.getBean("authorMcpService"), "createAuthor", "Bob", 2L);
+        assertThat(author.getClass().getSimpleName()).isEqualTo("PublicAuthor");
+        Object book = ReflectionTestUtils.invokeMethod(context.getBean("bookMcpService"), "createBook", "Emma", 2L, List.of("D"));
+        assertThat(book).hasToString("BookDto[id=2, name=Emma, authorId=2, genreIds=[D], version=0]");
     }
 
     private void useAssociations() throws Exception {
@@ -199,6 +255,11 @@ class AssociationIntegrationTests {
     }
 
     private Path generate(boolean useLombok, boolean transactional, LockingType locking) {
+        return generate(useLombok, transactional, locking, (description) -> {
+        });
+    }
+
+    private Path generate(boolean useLombok, boolean transactional, LockingType locking, Consumer<MutableProjectDescription> options) {
         FieldDescription code = new FieldDescription("code", "java.lang.String");
         code.setPrimaryKey(true);
         return new ProjectAssetTester().withIndentingWriterFactory()
@@ -220,6 +281,7 @@ class AssociationIntegrationTests {
                     description.setLanguage(new JavaLanguage());
                     description.setPlatformVersion(Version.parse("4.0.0"));
                     description.setBuildSystem(new MavenBuildSystem());
+                    options.accept(description);
                 })
                 .generate(new MutableProjectDescription())
                 .getProjectDirectory();

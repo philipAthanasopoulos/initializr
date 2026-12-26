@@ -1,5 +1,6 @@
 package io.spring.initializr.generator.spring.code.java;
 
+import io.spring.initializr.generator.language.ClassName;
 import io.spring.initializr.generator.language.CodeBlock;
 import io.spring.initializr.generator.language.Parameter;
 import io.spring.initializr.generator.language.java.JavaFieldDeclaration;
@@ -10,6 +11,7 @@ import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.ProjectDescription;
 
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import static java.lang.reflect.Modifier.FINAL;
 import static java.lang.reflect.Modifier.PRIVATE;
@@ -32,8 +34,9 @@ interface EntityAccess {
     /**
      * Add the fields that the code uses, and the constructor that fills them.
      * @param saves whether the class saves or updates records too
+     * @param deletes whether the class deletes records too
      */
-    void addFields(JavaTypeDeclaration type, boolean saves);
+    void addFields(JavaTypeDeclaration type, boolean saves, boolean deletes);
 
     /**
      * Return the expression for all records.
@@ -46,19 +49,25 @@ interface EntityAccess {
     CodeBlock find(String id);
 
     /**
-     * Return the statements that save a new record.
-     * @param record the name of the variable with the record
-     * @param result what comes before the saved record, like {@code "return "}
+     * Return how the statements that save a record can refer to it, after giving it a variable if they do that more
+     * than once.
      */
-    CodeBlock save(String record, String result);
+    CodeBlock refer(CodeBlock record, String variable, CodeBlock.Builder code);
+
+    /**
+     * Return the statements that save a new record.
+     * @param record the variable with the record, or what {@link #refer} returns
+     * @param result makes a statement of the saved record, like one that returns it
+     */
+    CodeBlock save(CodeBlock record, UnaryOperator<CodeBlock> result);
 
     /**
      * Return the statements that change a record.
-     * @param record the name of the variable with the new values
+     * @param record the variable with the new values, or what {@link #refer} returns
      * @param id the name of the variable with the key
-     * @param result what comes before the saved record, like {@code "return "}
+     * @param result makes a statement of the saved record, like one that returns it
      */
-    CodeBlock update(String record, String id, String result);
+    CodeBlock update(CodeBlock record, String id, UnaryOperator<CodeBlock> result);
 
     /**
      * Return the statements that delete a record.
@@ -74,6 +83,18 @@ interface EntityAccess {
      * Add the methods that the code to save and update calls.
      */
     void addHelpers(JavaTypeDeclaration type);
+
+    /**
+     * Add a variable for a record, and return its name.
+     */
+    static CodeBlock declare(String type, String variable, CodeBlock record, CodeBlock.Builder code) {
+        code.addStatement("$T $L = $L", ClassName.of(type), variable, record);
+        return CodeBlock.of("$L", variable);
+    }
+
+    static CodeBlock returning(CodeBlock record) {
+        return CodeBlock.ofStatement("return $L", record);
+    }
 
     static void addFields(JavaTypeDeclaration type, List<JavaFieldDeclaration> fields) {
         CodeBlock.Builder code = CodeBlock.builder();

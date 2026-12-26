@@ -38,8 +38,11 @@ public class ApplicationPropertiesContributor implements ProjectContributor {
 
     private final ApplicationProperties properties;
 
-    public ApplicationPropertiesContributor(ApplicationProperties properties) {
+    private final boolean hasSql;
+
+    public ApplicationPropertiesContributor(ApplicationProperties properties, boolean hasSql) {
         this.properties = properties;
+        this.hasSql = hasSql;
     }
 
     @Override
@@ -49,10 +52,16 @@ public class ApplicationPropertiesContributor implements ProjectContributor {
             Files.createDirectories(output.getParent());
             Files.createFile(output);
         }
-        properties.add("spring.datasource.url", "${JDBC_DATABASE_URL}");
-        properties.add("spring.datasource.username", "${JDBC_DATABASE_USERNAME}");
-        properties.add("spring.datasource.password", "${JDBC_DATABASE_PASSWORD}");
-        properties.add("spring.jpa.hibernate.ddl-auto", "update");
+        if (this.hasSql) {
+            properties.add("spring.datasource.url", "${JDBC_DATABASE_URL}");
+            properties.add("spring.datasource.username", "${JDBC_DATABASE_USERNAME}");
+            properties.add("spring.datasource.password", "${JDBC_DATABASE_PASSWORD}");
+            properties.add("spring.jpa.hibernate.ddl-auto", "update");
+            // Without it, there is no table for an entity with a field like "order".
+            properties.add("spring.jpa.properties.hibernate.auto_quote_keyword", "true");
+            // Without it, an app with 60 tables that are linked a lot needs more than 1 GB to start.
+            properties.add("spring.jpa.properties.hibernate.max_fetch_depth", "2");
+        }
         properties.add("server.port", "8000");
 
         try (PrintWriter writer = new PrintWriter(Files.newOutputStream(output, StandardOpenOption.APPEND), false,

@@ -66,13 +66,27 @@ public class MutableProjectDescription implements ProjectDescription {
 
     private LockingType locking = LockingType.NONE;
 
+    private IdStrategy idStrategy = IdStrategy.AUTO;
+
     private CloudProvider cloud = CloudProvider.NONE;
 
     private String databaseVersion;
 
+    private String mongodbVersion;
+
+    private WebServer webServer = WebServer.TOMCAT;
+
     private PackageStructure packageStructure = PackageStructure.BY_LAYER;
 
     private Architecture architecture = Architecture.LAYERED;
+
+    private Frontend frontend = Frontend.THYMELEAF;
+
+    private CssLibrary cssLibrary = CssLibrary.TAILWIND;
+
+    private List<String> palette = List.of("#16324f", "#1f7a6d", "#f4f2ec");
+
+    private Logo logo;
 
 
     public void setDomainClassDescriptions(List<DomainClassDescription> domainClassDescriptions) {
@@ -108,10 +122,17 @@ public class MutableProjectDescription implements ProjectDescription {
         this.associationDescriptions = source.getAssotiationDescriptions();
         this.transactional = source.isTransactional();
         this.locking = source.getLocking();
+        this.idStrategy = source.getIdStrategy();
         this.cloud = source.getCloud();
         this.databaseVersion = source.getDatabaseVersion();
+        this.mongodbVersion = source.getMongodbVersion();
+        this.webServer = source.getWebServer();
         this.packageStructure = source.getPackageStructure();
         this.architecture = source.getArchitecture();
+        this.frontend = source.getFrontend();
+        this.cssLibrary = source.getCssLibrary();
+        this.palette = source.getPalette();
+        this.logo = source.getLogo();
     }
 
     @Override
@@ -354,6 +375,14 @@ public class MutableProjectDescription implements ProjectDescription {
         this.locking = locking;
     }
 
+    public IdStrategy getIdStrategy() {
+        return this.idStrategy;
+    }
+
+    public void setIdStrategy(IdStrategy idStrategy) {
+        this.idStrategy = idStrategy;
+    }
+
     @Override
     public CloudProvider getCloud() {
         return this.cloud;
@@ -373,6 +402,24 @@ public class MutableProjectDescription implements ProjectDescription {
     }
 
     @Override
+    public String getMongodbVersion() {
+        return this.mongodbVersion;
+    }
+
+    public void setMongodbVersion(String mongodbVersion) {
+        this.mongodbVersion = mongodbVersion;
+    }
+
+    @Override
+    public WebServer getWebServer() {
+        return this.webServer;
+    }
+
+    public void setWebServer(WebServer webServer) {
+        this.webServer = webServer;
+    }
+
+    @Override
     public PackageStructure getPackageStructure() {
         return this.packageStructure;
     }
@@ -388,6 +435,42 @@ public class MutableProjectDescription implements ProjectDescription {
 
     public void setArchitecture(Architecture architecture) {
         this.architecture = architecture;
+    }
+
+    @Override
+    public Frontend getFrontend() {
+        return this.frontend;
+    }
+
+    public void setFrontend(Frontend frontend) {
+        this.frontend = frontend;
+    }
+
+    @Override
+    public CssLibrary getCssLibrary() {
+        return this.cssLibrary;
+    }
+
+    public void setCssLibrary(CssLibrary cssLibrary) {
+        this.cssLibrary = cssLibrary;
+    }
+
+    @Override
+    public List<String> getPalette() {
+        return this.palette;
+    }
+
+    public void setPalette(List<String> palette) {
+        this.palette = palette;
+    }
+
+    @Override
+    public Logo getLogo() {
+        return this.logo;
+    }
+
+    public void setLogo(Logo logo) {
+        this.logo = logo;
     }
 
     /**

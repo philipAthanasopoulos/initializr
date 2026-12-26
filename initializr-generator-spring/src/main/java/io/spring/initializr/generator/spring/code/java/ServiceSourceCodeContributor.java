@@ -67,7 +67,7 @@ public class ServiceSourceCodeContributor<T extends TypeDeclaration, C extends C
         type.annotations().add(ClassName.of("org.springframework.stereotype.Service"));
 
         RepositoryAccess records = new RepositoryAccess(this.description, entity);
-        records.addFields(type, true);
+        records.addFields(type, true, true);
         addMethod(type, records, true, JavaMethodDeclaration.method("getAll" + plural(className))
                 .modifiers(PUBLIC)
                 .returning("java.util.List")
@@ -82,12 +82,12 @@ public class ServiceSourceCodeContributor<T extends TypeDeclaration, C extends C
                 .modifiers(PUBLIC)
                 .returning(domainType)
                 .parameters(Parameter.of(record, domainType))
-                .body(records.save(record, "return ")));
+                .body(records.save(CodeBlock.of("$L", record), EntityAccess::returning)));
         addMethod(type, records, false, JavaMethodDeclaration.method("update" + className)
                 .modifiers(PUBLIC)
                 .returning(domainType)
                 .parameters(Parameter.of(record, domainType), id)
-                .body(records.update(record, "id", "return ", CodeBlock.of("get$LById(id)", className))));
+                .body(records.update(CodeBlock.of("$L", record), "id", EntityAccess::returning, CodeBlock.of("get$LById(id)", className))));
         addMethod(type, records, false, JavaMethodDeclaration.method("delete" + className + "ById")
                 .modifiers(PUBLIC)
                 .returning("void")

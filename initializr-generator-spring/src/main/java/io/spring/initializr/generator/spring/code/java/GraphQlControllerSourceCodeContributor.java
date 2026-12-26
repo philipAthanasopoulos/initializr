@@ -48,7 +48,7 @@ class GraphQlControllerSourceCodeContributor<T extends TypeDeclaration, C extend
             type.annotations().add(ClassName.of("org.springframework.stereotype.Controller"));
 
             EntityAccess access = EntityAccess.of(this.description, entity);
-            access.addFields(type, true);
+            access.addFields(type, true, true);
             addQueries(entity, access, type);
             addCreateMethod(entity, access, type);
             if (this.schema.hasInput(entity)) {
@@ -79,18 +79,21 @@ class GraphQlControllerSourceCodeContributor<T extends TypeDeclaration, C extend
     private void addCreateMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
         List<Parameter> parameters = new ArrayList<>();
         CodeBlock.Builder code = CodeBlock.builder();
-        if (!entity.isPrimaryKeyGenerated()) {
+        boolean hasKey = !entity.isPrimaryKeyGenerated();
+        if (hasKey) {
             parameters.add(keyParameter(entity));
         }
+        CodeBlock record = CodeBlock.of("input");
         if (this.schema.hasInput(entity)) {
-            parameters.add(argument("input", getDomainClass(entity)));
+            parameters.add(argument("input", this.schema.received(entity).type()));
+            record = readInput(entity, access, "new", hasKey, code);
         } else {
             code.addStatement("$T input = new $T()", ClassName.of(getDomainClass(entity)), ClassName.of(getDomainClass(entity)));
         }
-        if (!entity.isPrimaryKeyGenerated()) {
-            code.addStatement("input.set$L($L)", StringUtils.capitalize(entity.getPrimaryKeyField().getFieldName()), GraphQlSchema.keyArgumentOf(entity));
+        if (hasKey) {
+            code.addStatement("$L.set$L($L)", record, StringUtils.capitalize(entity.getPrimaryKeyField().getFieldName()), GraphQlSchema.keyArgumentOf(entity));
         }
-        code.add(access.save("input", "return "));
+        code.add(access.save(record, EntityAccess::returning));
         addMethod(type, "MutationMapping", access, JavaMethodDeclaration.method("create" + entity.getClassName())
                 .modifiers(PUBLIC)
                 .returning(getDomainClass(entity))
@@ -99,18 +102,33 @@ class GraphQlControllerSourceCodeContributor<T extends TypeDeclaration, C extend
     }
 
     private void addUpdateMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {
-        List<Parameter> parameters = new ArrayList<>(List.of(keyParameter(entity), argument("input", getDomainClass(entity))));
+        List<Parameter> parameters = new ArrayList<>(List.of(keyParameter(entity), argument("input", this.schema.received(entity).type())));
         CodeBlock.Builder code = CodeBlock.builder();
+        CodeBlock record = readInput(entity, access, "changed", this.schema.isVersioned(), code);
         if (this.schema.isVersioned()) {
             parameters.add(argument("version", "java.lang.Long"));
-            code.addStatement("input.setVersion(version)");
+            code.addStatement("$L.setVersion(version)", record);
         }
-        code.add(access.update("input", GraphQlSchema.keyArgumentOf(entity), "return "));
+        code.add(access.update(record, GraphQlSchema.keyArgumentOf(entity), EntityAccess::returning));
         addMethod(type, "MutationMapping", access, JavaMethodDeclaration.method("update" + entity.getClassName())
                 .modifiers(PUBLIC)
                 .returning(getDomainClass(entity))
                 .parameters(parameters.toArray(Parameter[]::new))
                 .body(code.build()));
+    }
+
+    /**
+     * Return the record in the input.
+     * @param isChanged whether something is set in it before it is saved, which needs a variable
+     */
+    private CodeBlock readInput(DomainClassDescription entity, EntityAccess access, String verb, boolean isChanged, CodeBlock.Builder code) {
+        Payload received = this.schema.received(entity);
+        CodeBlock record = received.toRecord("input");
+        if (!received.isDto()) {
+            return record;
+        }
+        String variable = verb + entity.getClassName();
+        return isChanged ? EntityAccess.declare(getDomainClass(entity), variable, record, code) : access.refer(record, variable, code);
     }
 
     private void addDeleteMethod(DomainClassDescription entity, EntityAccess access, JavaTypeDeclaration type) {

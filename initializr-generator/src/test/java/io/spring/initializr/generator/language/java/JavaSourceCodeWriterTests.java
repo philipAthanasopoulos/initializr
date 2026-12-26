@@ -110,6 +110,19 @@ class JavaSourceCodeWriterTests {
 	}
 
 	@Test
+	void recordHasALineForEveryComponent() throws IOException {
+		JavaSourceCode sourceCode = new JavaSourceCode();
+		JavaCompilationUnit compilationUnit = sourceCode.createCompilationUnit("com.example", "Test");
+		JavaTypeDeclaration test = compilationUnit.createTypeDeclaration("Test");
+		test.modifiers(Modifier.PUBLIC);
+		test.recordComponents(
+				List.of(Parameter.of("name", String.class), Parameter.of("price", "java.math.BigDecimal")));
+		List<String> lines = writeSingleType(sourceCode, "com/example/Test.java");
+		assertThat(lines).containsExactly("package com.example;", "", "import java.math.BigDecimal;", "",
+				"public record Test(", "    String name,", "    BigDecimal price", ") {", "}");
+	}
+
+	@Test
 	void shouldAddImplements() throws IOException {
 		JavaSourceCode sourceCode = new JavaSourceCode();
 		JavaCompilationUnit compilationUnit = sourceCode.createCompilationUnit("com.example", "Test");

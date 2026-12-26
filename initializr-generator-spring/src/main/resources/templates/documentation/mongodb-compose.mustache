@@ -1,0 +1,12 @@
+### {{title}} {{version}}
+`compose.yaml` runs {{title}} {{version}} on your own computer. You need [Docker](https://docs.docker.com/get-started/get-docker/) for it:
+
+```
+docker compose up -d
+```
+
+This application finds it there without any settings. It has no login, so `compose.yaml` only opens it to your own computer.
+
+For {{title}} anywhere else, set the variable `MONGODB_URI`, like `mongodb+srv://<username>:<password>@<server>/{{name}}`. If port {{port}} is taken by another database, change the first `{{port}}` in `compose.yaml` to a free one and set `MONGODB_URI=mongodb://localhost:<port>/{{name}}`.
+
+`docker compose stop` stops the database and keeps its records. After `docker compose down` **they are gone**, and the next start has an empty database.

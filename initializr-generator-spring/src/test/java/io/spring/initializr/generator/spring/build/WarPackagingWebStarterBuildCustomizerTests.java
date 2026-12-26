@@ -19,9 +19,12 @@ package io.spring.initializr.generator.spring.build;
 import java.util.Collections;
 
 import io.spring.initializr.generator.buildsystem.Build;
+import io.spring.initializr.generator.buildsystem.DependencyScope;
+import io.spring.initializr.generator.buildsystem.gradle.GradleBuild;
 import io.spring.initializr.generator.buildsystem.maven.MavenBuild;
 import io.spring.initializr.generator.project.MutableProjectDescription;
 import io.spring.initializr.generator.project.ProjectDescription;
+import io.spring.initializr.generator.project.WebServer;
 import io.spring.initializr.generator.test.InitializrMetadataTestBuilder;
 import io.spring.initializr.generator.version.Version;
 import io.spring.initializr.metadata.Dependency;
@@ -84,6 +87,26 @@ class WarPackagingWebStarterBuildCustomizerTests {
 		build.dependencies().add("test");
 		new WarPackagingWebStarterBuildCustomizer(metadata, this.projectDescription).customize(build);
 		assertThat(build.dependencies().ids()).containsOnly("test", "tomcat");
+	}
+
+	@Test
+	void gradleOnlyLeavesOutTheServerItself() {
+		// Until Spring Boot 4, the starter had nothing else
+		assertThat(getGradleStarter("3.5.9", WebServer.TOMCAT)).isEqualTo("spring-boot-starter-tomcat");
+		assertThat(getGradleStarter("4.0.0", WebServer.TOMCAT)).isEqualTo("spring-boot-starter-tomcat-runtime");
+		assertThat(getGradleStarter("4.0.0", WebServer.JETTY)).isEqualTo("spring-boot-starter-jetty-runtime");
+	}
+
+	private String getGradleStarter(String version, WebServer webServer) {
+		InitializrMetadata metadata = InitializrMetadataTestBuilder.withDefaults().build();
+		MutableProjectDescription description = new MutableProjectDescription();
+		description.setPlatformVersion(Version.parse(version));
+		description.setWebServer(webServer);
+		Build build = new GradleBuild(new MetadataBuildItemResolver(metadata, Version.parse(version)));
+		new WarPackagingWebStarterBuildCustomizer(metadata, description).customize(build);
+		var starter = build.dependencies().get(webServer.name().toLowerCase());
+		assertThat(starter.getScope()).isEqualTo(DependencyScope.PROVIDED_RUNTIME);
+		return starter.getArtifactId();
 	}
 
 	private Build createBuild(InitializrMetadata metadata) {

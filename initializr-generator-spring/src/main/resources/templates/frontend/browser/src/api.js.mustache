@@ -1,0 +1,22 @@
+// Asks the REST controllers. If they refuse, the message of the error says why.
+async function call(method, path, values) {
+  const response = await fetch(`/api${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(values),
+  })
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}))
+    throw new Error(problem.detail ?? problem.title ?? 'Something went wrong.')
+  }
+  const text = await response.text()
+  return text && JSON.parse(text)
+}
+
+const one = (path, id) => `${path}/${encodeURIComponent(id)}`
+
+export const list = (path) => call('GET', path)
+export const find = (path, id) => call('GET', one(path, id))
+export const create = (path, values) => call('POST', path, values)
+export const update = (path, id, values) => call('PATCH', one(path, id), values)
+export const remove = (path, id) => call('DELETE', one(path, id))

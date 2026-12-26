@@ -1,0 +1,43 @@
+{{=<% %>=}}
+<%#entity%>
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, '<%path%>', ~{::main})}">
+  <head>
+    <title th:text="|Edit <%item%> ${<%model%>.<%keyName%>}|">Edit <%item%></title>
+  </head>
+  <body>
+    <main class="<%css.main%>">
+      <a class="<%css.crumb%>" th:href="@{/<%path%>}"><%itemsTitle%></a>
+      <div class="<%css.top%>">
+        <h1 class="<%css.title%>" th:text="|Edit <%item%> ${<%model%>.<%keyName%>}|"></h1>
+      </div>
+      <form class="<%css.form%>" th:action="@{/<%path%>/edit/{id}(id=${<%model%>.<%keyName%>})}" th:object="${<%model%>}" method="post">
+<%#versioned%>
+        <!--/* Sent back, to see whether the record has changed since */-->
+        <input type="hidden" th:field="*{version}" />
+<%/versioned%>
+        <div class="<%css.fields%>">
+<%#edited%>
+<%#checkbox%>
+          <div class="<%css.check%>">
+            <input class="<%css.checkbox%>" type="checkbox" id="<%name%>" th:field="*{<%name%>}" />
+            <label class="<%css.checkLabel%>" for="<%name%>"><%label%></label>
+          </div>
+<%/checkbox%>
+<%^checkbox%>
+          <div class="<%css.field%>">
+            <label class="<%css.fieldLabel%>" for="<%name%>"><%label%></label>
+            <input class="<%css.input%>" type="<%input%>"<%#anyStep%> step="any"<%/anyStep%> th:field="*{<%name%>}" />
+          </div>
+<%/checkbox%>
+<%/edited%>
+        </div>
+        <div class="<%css.submit%>">
+          <button class="<%css.button%>">Save</button>
+          <a class="<%css.plainButton%>" th:href="@{/<%path%>}">Cancel</a>
+        </div>
+      </form>
+    </main>
+  </body>
+</html>
+<%/entity%>

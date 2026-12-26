@@ -1,12 +1,16 @@
 package io.spring.initializr.generator.spring.cloud;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import io.spring.initializr.generator.buildsystem.BuildSystem;
 import io.spring.initializr.generator.buildsystem.Dependency;
 import io.spring.initializr.generator.buildsystem.gradle.GradleBuildSystem;
 import io.spring.initializr.generator.buildsystem.maven.MavenBuildSystem;
 import io.spring.initializr.generator.project.CloudProvider;
+import io.spring.initializr.generator.project.DomainClassDescription;
+import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.Frontend;
 import io.spring.initializr.generator.project.MutableProjectDescription;
 import io.spring.initializr.generator.spring.scm.git.GitProjectGenerationConfiguration;
 import io.spring.initializr.generator.test.project.ProjectAssetTester;
@@ -59,6 +63,20 @@ class TerraformProjectGenerationConfigurationTests {
         description.setDatabaseVersion("16");
         assertThat(generate(description, CloudProvider.AWS, "library", new MavenBuildSystem(), "postgresql"))
                 .textFile("terraform/database.tf").contains("  engine_version         = \"16\"");
+    }
+
+    @Test
+    void deployCommandsBuildTheFrontEndFirst() {
+        DomainClassDescription book = new DomainClassDescription("Book", List.of(new FieldDescription("id", "java.lang.Long")), true, true, false);
+        String build = "(cd frontend && npm install && npm run build)";
+        for (Frontend frontend : Frontend.values()) {
+            MutableProjectDescription description = new MutableProjectDescription();
+            description.setFrontend(frontend);
+            description.setDomainClassDescriptions(List.of(book));
+            assertThat(generate(description, CloudProvider.AWS, "library", new MavenBuildSystem(), "postgresql").getProjectDirectory()
+                    .resolve("terraform/outputs.tf")).content().satisfies(outputs -> assertThat(outputs.contains(build)).isEqualTo(frontend.isInBrowser()));
+        }
+        assertThat(generate(CloudProvider.AWS, "library", new MavenBuildSystem(), "postgresql")).textFile("terraform/outputs.tf").doesNotContain("npm");
     }
 
     @ParameterizedTest

@@ -1,0 +1,20 @@
+export default function Field({ name, label, value, type = 'text', step }) {
+  if (type === 'checkbox') {
+    return (
+      <div className="{{css.check}}">
+        <input className="{{css.checkbox}}" type="checkbox" id={name} name={name} defaultChecked={value} />
+        <label className="{{css.checkLabel}}" htmlFor={name}>
+          {label}
+        </label>
+      </div>
+    )
+  }
+  return (
+    <div className="{{css.field}}">
+      <label className="{{css.fieldLabel}}" htmlFor={name}>
+        {label}
+      </label>
+      <input className="{{css.input}}" type={type} step={step} id={name} name={name} defaultValue={value} />
+    </div>
+  )
+}

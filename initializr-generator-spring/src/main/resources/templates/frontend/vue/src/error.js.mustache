@@ -1,0 +1,13 @@
+import { ref } from 'vue'
+
+export const error = ref('')
+
+// Does something that can be refused. The reason then shows up above the page, until another one opens.
+export async function run(action) {
+  error.value = ''
+  try {
+    await action()
+  } catch ({ message }) {
+    error.value = message
+  }
+}

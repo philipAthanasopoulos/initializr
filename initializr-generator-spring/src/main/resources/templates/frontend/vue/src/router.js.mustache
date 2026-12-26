@@ -1,0 +1,33 @@
+{{=<% %>=}}
+import { createRouter, createWebHistory } from 'vue-router'
+import { error } from './error'
+import Home from './pages/Home.vue'
+import NotFound from './pages/NotFound.vue'
+<%#entities%>
+import <%className%>Details from './pages/<%folder%>/<%className%>Details.vue'
+import <%className%>Form from './pages/<%folder%>/<%className%>Form.vue'
+import <%className%>List from './pages/<%folder%>/<%className%>List.vue'
+<%/entities%>
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/', component: Home },
+<%#entities%>
+    { path: '/<%path%>', component: <%className%>List },
+    { path: '/<%path%>/add', component: <%className%>Form },
+    { path: '/<%path%>/:id', component: <%className%>Details },
+    { path: '/<%path%>/edit/:id', component: <%className%>Form },
+<%/entities%>
+    { path: '/:path(.*)', component: NotFound },
+  ],
+})
+
+const { title } = document
+
+router.beforeEach(() => {
+  document.title = title
+  error.value = ''
+})
+
+export default router

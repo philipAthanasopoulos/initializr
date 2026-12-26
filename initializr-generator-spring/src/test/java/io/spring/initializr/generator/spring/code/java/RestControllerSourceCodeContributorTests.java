@@ -32,7 +32,8 @@ public class RestControllerSourceCodeContributorTests {
         domainClass.setGenerateRestController(true);
 
         this.projectTester = new ProjectAssetTester().withIndentingWriterFactory()
-                .withConfiguration(SourceCodeProjectGenerationConfiguration.class, JavaProjectGenerationConfiguration.class)
+                .withConfiguration(SourceCodeProjectGenerationConfiguration.class, JavaProjectGenerationConfiguration.class,
+                        FrontendProjectGenerationConfiguration.class)
                 .withDirectory(directory)
                 .withDescriptionCustomizer((description) -> {
                     description.setDomainClassDescriptions(List.of(domainClass));

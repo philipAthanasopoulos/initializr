@@ -19,9 +19,13 @@ package io.spring.initializr.web.project;
 import io.spring.initializr.generator.project.Architecture;
 import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.CloudProvider;
+import io.spring.initializr.generator.project.CssLibrary;
 import io.spring.initializr.generator.project.DomainClassDescription;
+import io.spring.initializr.generator.project.Frontend;
+import io.spring.initializr.generator.project.IdStrategy;
 import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.PackageStructure;
+import io.spring.initializr.generator.project.WebServer;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
@@ -70,13 +74,28 @@ public class ProjectRequest {
 
     private LockingType locking = LockingType.NONE;
 
+    private IdStrategy idStrategy = IdStrategy.AUTO;
+
     private CloudProvider cloud = CloudProvider.NONE;
 
     private String databaseVersion;
 
+    private String mongodbVersion;
+
+    private WebServer webServer = WebServer.TOMCAT;
+
     private PackageStructure packageStructure = PackageStructure.BY_LAYER;
 
     private Architecture architecture = Architecture.LAYERED;
+
+    private Frontend frontend = Frontend.THYMELEAF;
+
+    private CssLibrary cssLibrary = CssLibrary.TAILWIND;
+
+    private List<String> palette = new ArrayList<>();
+
+    // A data URL
+    private String logo;
 
     public List<DomainClassDescription> getDomainClassDescriptions() {
         return domainClassDescriptions;
@@ -229,6 +248,14 @@ public class ProjectRequest {
         this.locking = locking;
     }
 
+    public IdStrategy getIdStrategy() {
+        return this.idStrategy;
+    }
+
+    public void setIdStrategy(IdStrategy idStrategy) {
+        this.idStrategy = idStrategy;
+    }
+
     public CloudProvider getCloud() {
         return this.cloud;
     }
@@ -245,6 +272,22 @@ public class ProjectRequest {
         this.databaseVersion = databaseVersion;
     }
 
+    public String getMongodbVersion() {
+        return this.mongodbVersion;
+    }
+
+    public void setMongodbVersion(String mongodbVersion) {
+        this.mongodbVersion = mongodbVersion;
+    }
+
+    public WebServer getWebServer() {
+        return this.webServer;
+    }
+
+    public void setWebServer(WebServer webServer) {
+        this.webServer = webServer;
+    }
+
     public PackageStructure getPackageStructure() {
         return this.packageStructure;
     }
@@ -259,5 +302,37 @@ public class ProjectRequest {
 
     public void setArchitecture(Architecture architecture) {
         this.architecture = architecture;
+    }
+
+    public Frontend getFrontend() {
+        return this.frontend;
+    }
+
+    public void setFrontend(Frontend frontend) {
+        this.frontend = frontend;
+    }
+
+    public CssLibrary getCssLibrary() {
+        return this.cssLibrary;
+    }
+
+    public void setCssLibrary(CssLibrary cssLibrary) {
+        this.cssLibrary = cssLibrary;
+    }
+
+    public List<String> getPalette() {
+        return this.palette;
+    }
+
+    public void setPalette(List<String> palette) {
+        this.palette = palette;
+    }
+
+    public String getLogo() {
+        return this.logo;
+    }
+
+    public void setLogo(String logo) {
+        this.logo = logo;
     }
 }

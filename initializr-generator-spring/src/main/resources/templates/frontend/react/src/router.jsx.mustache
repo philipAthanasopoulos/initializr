@@ -1,0 +1,34 @@
+{{=<% %>=}}
+import { createBrowserRouter } from 'react-router'
+import { find, list } from './api'
+import ErrorPage from './components/ErrorPage'
+import Layout from './components/Layout'
+import Home from './pages/Home'
+<%#entities%>
+import <%className%>Details from './pages/<%folder%>/<%className%>Details'
+import <%className%>Form from './pages/<%folder%>/<%className%>Form'
+import <%className%>List from './pages/<%folder%>/<%className%>List'
+<%/entities%>
+
+// A page opens when its loader has read the records that it shows
+export default createBrowserRouter([
+  {
+    element: <Layout />,
+    hydrateFallbackElement: <></>,
+    children: [
+      {
+        errorElement: <ErrorPage />,
+        children: [
+          { path: '/', element: <Home /> },
+<%#entities%>
+          { path: '/<%path%>', element: <<%className%>List />, loader: () => list('/<%path%>') },
+          { path: '/<%path%>/add', element: <<%className%>Form /> },
+          { path: '/<%path%>/:id', element: <<%className%>Details />, loader: ({ params }) => find('/<%path%>', params.id) },
+          { path: '/<%path%>/edit/:id', element: <<%className%>Form />, loader: ({ params }) => find('/<%path%>', params.id) },
+<%/entities%>
+          { path: '*', loader: () => Promise.reject(new Error('Not found.')) },
+        ],
+      },
+    ],
+  },
+])

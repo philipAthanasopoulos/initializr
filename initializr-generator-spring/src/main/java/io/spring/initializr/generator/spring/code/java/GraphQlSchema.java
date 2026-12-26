@@ -1,7 +1,6 @@
 package io.spring.initializr.generator.spring.code.java;
 
 import io.spring.initializr.generator.project.DomainClassDescription;
-import io.spring.initializr.generator.project.FieldDescription;
 import io.spring.initializr.generator.project.GraphQlType;
 import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.ProjectDescription;
@@ -69,27 +68,45 @@ class GraphQlSchema {
         return GraphQlType.ofKey(entity.getPrimaryKeyField().getClassType()) + "!";
     }
 
-    static List<FieldDescription> valuesOf(DomainClassDescription entity) {
-        return entity.getFields().stream().filter(field -> field != entity.getPrimaryKeyField()).toList();
-    }
-
-    private List<AssociationField> linksOf(DomainClassDescription entity) {
-        return AssociationField.of(entity.getClassName(), this.description.getAssotiationDescriptions()).stream()
-                .filter(link -> this.entities.stream().anyMatch(other -> other.getClassName().equals(link.type()))).toList();
+    Payload received(DomainClassDescription entity) {
+        return Payload.received(this.description, entity);
     }
 
     /**
-     * Return the links that JPA saves with this entity.
+     * Return what a client can see of an entity. The controllers still return the entity itself, so that a query can
+     * follow its links.
      */
-    List<AssociationField> ownLinksOf(DomainClassDescription entity) {
-        return linksOf(entity).stream().filter(AssociationField::isOwner).toList();
+    Payload returned(DomainClassDescription entity) {
+        return Payload.returned(this.description, entity);
     }
 
     /**
-     * Return whether the entity has anything besides its key. GraphQL has no empty inputs.
+     * Return the links that are saved with an entity.
+     */
+    List<AssociationField> linksOf(Payload payload) {
+        return payload.links().stream().filter(this::isPart).toList();
+    }
+
+    private boolean isPart(AssociationField link) {
+        return this.entities.stream().anyMatch(entity -> entity.getClassName().equals(link.type()));
+    }
+
+    /**
+     * Return the links of an entity in both directions. A link that the DTO of its owner leaves out is not there.
+     */
+    private List<AssociationField> allLinksOf(DomainClassDescription entity) {
+        return AssociationField.of(entity.getClassName(), this.description.getAssotiationDescriptions()).stream()
+                .filter(this::isPart)
+                .filter(link -> link.isOwner() ? returned(entity).links().contains(link)
+                        : returned(getEntity(link.type())).links().stream().anyMatch(other -> other.name().equals(link.mappedBy())))
+                .toList();
+    }
+
+    /**
+     * Return whether anything besides the key is received. GraphQL has no empty inputs.
      */
     boolean hasInput(DomainClassDescription entity) {
-        return !valuesOf(entity).isEmpty() || !ownLinksOf(entity).isEmpty();
+        return !received(entity).values().isEmpty() || !linksOf(received(entity)).isEmpty();
     }
 
     /**
@@ -129,7 +146,8 @@ class GraphQlSchema {
             scalars.add("Long");
         }
         for (DomainClassDescription entity : this.entities) {
-            Stream.concat(valuesOf(entity).stream().map(field -> GraphQlType.of(field.getClassType())),
+            Stream.concat(Stream.of(received(entity), returned(entity)).flatMap(payload -> payload.values().stream())
+                            .map(field -> GraphQlType.of(field.getClassType())),
                     Stream.of(GraphQlType.ofKey(entity.getPrimaryKeyField().getClassType())))
                     .filter(GraphQlType.SCALARS::contains).forEach(scalars::add);
         }
@@ -154,7 +172,8 @@ class GraphQlSchema {
             writeTypes(schema, entity);
         }
         // To link a record to one that exists, only its key is needed
-        this.entities.stream().flatMap(entity -> ownLinksOf(entity).stream()).map(AssociationField::type).distinct().forEach(type -> {
+        this.entities.stream().map(this::received).filter(received -> !received.isDto())
+                .flatMap(received -> linksOf(received).stream()).map(AssociationField::type).distinct().forEach(type -> {
             schema.append("\ninput ").append(type).append("Key {\n");
             line(schema, getEntity(type).getPrimaryKeyField().getFieldName(), keyTypeOf(getEntity(type)));
             schema.append("}\n");
@@ -176,16 +195,20 @@ class GraphQlSchema {
     private void writeTypes(StringBuilder schema, DomainClassDescription entity) {
         schema.append("\ntype ").append(entity.getClassName()).append(" {\n");
         line(schema, entity.getPrimaryKeyField().getFieldName(), keyTypeOf(entity));
-        valuesOf(entity).forEach(field -> line(schema, field.getFieldName(), GraphQlType.of(field.getClassType())));
+        returned(entity).values().forEach(field -> line(schema, field.getFieldName(), GraphQlType.of(field.getClassType())));
         if (isVersioned()) {
             line(schema, "version", "Long");
         }
-        linksOf(entity).forEach(link -> line(schema, link.name(), link.many() ? "[" + link.type() + "!]" : link.type()));
+        allLinksOf(entity).forEach(link -> line(schema, link.name(), link.many() ? "[" + link.type() + "!]" : link.type()));
         schema.append("}\n");
         if (hasInput(entity)) {
             schema.append("\ninput ").append(entity.getClassName()).append("Input {\n");
-            valuesOf(entity).forEach(field -> line(schema, field.getFieldName(), GraphQlType.of(field.getClassType())));
-            ownLinksOf(entity).forEach(link -> line(schema, link.name(), link.many() ? "[" + link.type() + "Key!]" : link.type() + "Key"));
+            Payload received = received(entity);
+            received.values().forEach(field -> line(schema, field.getFieldName(), GraphQlType.of(field.getClassType())));
+            linksOf(received).forEach(link -> {
+                String key = received.isDto() ? GraphQlType.ofKey(getEntity(link.type()).getPrimaryKeyField().getClassType()) : link.type() + "Key";
+                line(schema, received.isDto() ? link.keyParameter() : link.name(), link.many() ? "[" + key + "!]" : key);
+            });
             schema.append("}\n");
         }
     }

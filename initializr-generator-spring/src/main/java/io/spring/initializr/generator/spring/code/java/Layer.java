@@ -22,7 +22,10 @@ enum Layer {
 
     GRAPHQL_CONTROLLER("controllers.graphql", "GraphQlController"),
 
-    MCP_SERVICE("mcpServices", "McpService");
+    MCP_SERVICE("mcpServices", "McpService"),
+
+    // These have a name of their own
+    DTO("dtos", "");
 
     private final String packageName;
     private final String suffix;

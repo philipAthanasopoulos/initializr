@@ -1,0 +1,44 @@
+{{=<% %>=}}
+<%#entity%>
+import { Link, useLoaderData } from 'react-router'
+import DeleteButton from '../../components/DeleteButton'
+<%#yesNo%>
+import YesNo from '../../components/YesNo'
+<%/yesNo%>
+
+export default function <%className%>Details() {
+  const record = useLoaderData()
+  return (
+    <main className="<%css.main%>">
+      <title>{`<%itemTitle%> ${record.<%keyName%>}`}</title>
+      <Link className="<%css.crumb%>" to="/<%path%>">
+        <%itemsTitle%>
+      </Link>
+      <div className="<%css.top%>">
+        <h1 className="<%css.title%>"><%itemTitle%> {record.<%keyName%>}</h1>
+        <div className="<%css.buttons%>">
+          <Link className="<%css.button%>" to={`/<%path%>/edit/${<%keyPath%>}`}>
+            Edit
+          </Link>
+          <DeleteButton className="<%css.dangerButton%>" path="/<%path%>" id={record.<%keyName%>} item="<%item%>" />
+        </div>
+      </div>
+      <dl className="<%css.details%>">
+<%#shown%>
+        <div className="<%css.detail%>">
+          <dt className="<%css.label%>"><%label%></dt>
+<%#checkbox%>
+          <dd className="<%css.value%>">
+            <YesNo value={record.<%name%>} />
+          </dd>
+<%/checkbox%>
+<%^checkbox%>
+          <dd className="<%css.value%>">{<%scriptText%>}</dd>
+<%/checkbox%>
+        </div>
+<%/shown%>
+      </dl>
+    </main>
+  )
+}
+<%/entity%>

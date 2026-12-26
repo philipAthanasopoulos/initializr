@@ -1,0 +1,36 @@
+{{=<% %>=}}
+<%#entity%>
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: page(~{::title}, '<%path%>', ~{::main})}">
+  <head>
+    <title th:text="|<%itemTitle%> ${<%model%>.<%keyName%>}|"><%itemTitle%></title>
+  </head>
+  <body>
+    <main class="<%css.main%>">
+      <a class="<%css.crumb%>" th:href="@{/<%path%>}"><%itemsTitle%></a>
+      <div class="<%css.top%>">
+        <h1 class="<%css.title%>" th:text="|<%itemTitle%> ${<%model%>.<%keyName%>}|"></h1>
+        <div class="<%css.buttons%>">
+          <a class="<%css.button%>" th:href="@{/<%path%>/edit/{id}(id=${<%model%>.<%keyName%>})}">Edit</a>
+          <form th:action="@{/<%path%>/delete/{id}(id=${<%model%>.<%keyName%>})}" method="post" th:hx-confirm="|Delete <%item%> ${<%model%>.<%keyName%>}?|">
+            <button class="<%css.dangerButton%>">Delete</button>
+          </form>
+        </div>
+      </div>
+      <dl class="<%css.details%>">
+<%#shown%>
+        <div class="<%css.detail%>">
+          <dt class="<%css.label%>"><%label%></dt>
+<%#checkbox%>
+          <dd class="<%css.value%>"><span th:text="${<%model%>.<%name%>} ? 'Yes' : 'No'" th:class="${<%model%>.<%name%>} ? '<%css.yes%>' : '<%css.no%>'"></span></dd>
+<%/checkbox%>
+<%^checkbox%>
+          <dd class="<%css.value%>" th:text="${<%pageText%>}"></dd>
+<%/checkbox%>
+        </div>
+<%/shown%>
+      </dl>
+    </main>
+  </body>
+</html>
+<%/entity%>

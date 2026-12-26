@@ -8,6 +8,7 @@ import io.spring.initializr.generator.language.java.JavaTypeDeclaration;
 import io.spring.initializr.generator.project.AssociationDescription;
 import io.spring.initializr.generator.project.DomainClassDescription;
 import io.spring.initializr.generator.project.FieldDescription;
+import io.spring.initializr.generator.project.IdStrategy;
 import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.project.contributor.ProjectContributor;
@@ -17,6 +18,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import static java.lang.reflect.Modifier.PRIVATE;
@@ -26,8 +28,12 @@ import static org.atteo.evo.inflector.English.plural;
 public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C extends CompilationUnit<T>, S extends SourceCode<T, C>>
         implements ProjectContributor {
 
-    // JPA counts the changes of a record in it
+    private static final String MONGO = "org.springframework.data.mongodb.core.mapping.";
+    // The changes of a record are counted in it
     private static final FieldDescription VERSION = new FieldDescription("version", "java.lang.Long");
+    // PostgreSQL or Oracle has another use for them, but Hibernate does not know it and would write them without quotes
+    private static final Set<String> SQL_WORDS = Set.of("asc", "desc", "modify", "option", "raw", "rename", "resource", "rowid", "rownum",
+            "session", "share", "size", "successful", "synonym", "sysdate", "uid", "validate", "view");
 
     private List<DomainClassDescription> domainClassDescriptions = new ArrayList<>();
     private final SourceCodeWriter<S> sourceCodeWriter;
@@ -72,16 +78,10 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
             JavaFieldDeclaration field = association.many()
                     ? builder.returnGenerics(typeOf(association)).returning("java.util.List")
                     : builder.returning(typeOf(association));
-            field.annotations().add(ClassName.of("jakarta.persistence." + association.relation()), annotation -> {
-                if (!association.isOwner()) annotation.set("mappedBy", association.mappedBy());
-            });
-            if (association.isOwner() && !association.many()) {
-                field.annotations().add(ClassName.of("jakarta.persistence.JoinColumn"), annotation -> annotation.set("name", association.joinColumn()));
-            }
-            // The other side is not told about new records, so there the cache would be wrong
-            if (association.isOwner() && association.many() && CacheContributor.isCached(this.description)) {
-                field.annotations().add(ClassName.of("org.hibernate.annotations.Cache"), annotation ->
-                        annotation.set("usage", CodeBlock.of("$T.READ_WRITE", ClassName.of("org.hibernate.annotations.CacheConcurrencyStrategy"))));
+            if (domainClassDescription.isInMongo()) {
+                annotateReference(association, field);
+            } else {
+                annotateRelation(association, field);
             }
             // Without this, the two entities would be written inside each other without end
             if (!association.isOwner() && isWrittenAsJson) {
@@ -89,6 +89,44 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
             }
             domainClassTypeDeclaration.addFieldDeclaration(field);
         }
+    }
+
+    private void annotateRelation(AssociationField association, JavaFieldDeclaration field) {
+        field.annotations().add(ClassName.of("jakarta.persistence." + association.relation()), annotation -> {
+            if (!association.isOwner()) annotation.set("mappedBy", association.mappedBy());
+        });
+        if (association.isOwner() && !association.many()) {
+            field.annotations().add(ClassName.of("jakarta.persistence.JoinColumn"), annotation -> annotation.set("name", association.joinColumn()));
+        }
+        // The other side is not told about new records, so there the cache would be wrong
+        if (association.isOwner() && association.many() && CacheContributor.isCached(this.description)) {
+            field.annotations().add(ClassName.of("org.hibernate.annotations.Cache"), annotation ->
+                    annotation.set("usage", CodeBlock.of("$T.READ_WRITE", ClassName.of("org.hibernate.annotations.CacheConcurrencyStrategy"))));
+        }
+    }
+
+    /**
+     * MongoDB only has the keys of the owning side. The other side asks who has its own key.
+     */
+    private void annotateReference(AssociationField association, JavaFieldDeclaration field) {
+        ClassName reference = ClassName.of(MONGO + "DocumentReference");
+        if (association.isOwner()) {
+            if (association.relation().equals("OneToOne")) {
+                annotateUnique(field);
+            }
+            field.annotations().add(reference);
+        } else {
+            field.annotations().add(ClassName.of("org.springframework.data.annotation.ReadOnlyProperty"));
+            field.annotations().add(reference, annotation -> annotation
+                    .set("lookup", "{ '" + association.mappedBy() + "' : ?#{#self._id} }")
+                    .set("lazy", true));
+        }
+    }
+
+    // Any number of records can be without a value, like in SQL
+    private void annotateUnique(JavaFieldDeclaration field) {
+        field.annotations().add(ClassName.of("org.springframework.data.mongodb.core.index.Indexed"),
+                annotation -> annotation.set("unique", true).set("sparse", true));
     }
 
     private List<FieldDescription> getFields(DomainClassDescription domainClassDescription) {
@@ -112,11 +150,15 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
         JavaCompilationUnit domainClassCompilationUnit = (JavaCompilationUnit) sourceCode.createCompilationUnit(Layer.DOMAIN.packageOf(this.description, domainClassDescription.getClassName()), domainClassDescription.getClassName());
         JavaTypeDeclaration domainClassTypeDeclaration = domainClassCompilationUnit.createTypeDeclaration(domainClassDescription.getClassName());
         domainClassTypeDeclaration.modifiers(PUBLIC);
-        domainClassTypeDeclaration.annotations().add(ClassName.of("jakarta.persistence.Entity"));
-        domainClassTypeDeclaration.annotations().add(ClassName.of("jakarta.persistence.Table"),
-                (annotation) -> annotation.add("name", plural(domainClassDescription.getClassName().toLowerCase())));
-        if (CacheContributor.isCached(this.description)) {
-            domainClassTypeDeclaration.annotations().add(ClassName.of("jakarta.persistence.Cacheable"));
+        String table = plural(domainClassDescription.getClassName().toLowerCase());
+        if (domainClassDescription.isInMongo()) {
+            domainClassTypeDeclaration.annotations().add(ClassName.of(MONGO + "Document"), (annotation) -> annotation.add("value", table));
+        } else {
+            domainClassTypeDeclaration.annotations().add(ClassName.of("jakarta.persistence.Entity"));
+            domainClassTypeDeclaration.annotations().add(ClassName.of("jakarta.persistence.Table"), (annotation) -> annotation.add("name", table));
+            if (CacheContributor.isCached(this.description)) {
+                domainClassTypeDeclaration.annotations().add(ClassName.of("jakarta.persistence.Cacheable"));
+            }
         }
 
         generateFields(domainClassDescription, domainClassTypeDeclaration);
@@ -135,7 +177,9 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
             generateGetters(domainClassDescription, domainClassTypeDeclaration);
             generateSetters(domainClassDescription, domainClassTypeDeclaration);
         }
-        generateUnlinkMethod(domainClassDescription, domainClassTypeDeclaration);
+        if (!domainClassDescription.isInMongo()) {
+            generateUnlinkMethod(domainClassDescription, domainClassTypeDeclaration);
+        }
     }
 
     /**
@@ -215,6 +259,8 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
 
     private void generateFields(DomainClassDescription domainClassDescription, JavaTypeDeclaration domainClassTypeDeclaration) {
         FieldDescription primaryKey = domainClassDescription.getPrimaryKeyField();
+        List<FieldDescription> uniqueFields = domainClassDescription.getUniqueFields();
+        String annotations = domainClassDescription.isInMongo() ? "org.springframework.data.annotation." : "jakarta.persistence.";
         for (FieldDescription fieldDescription : getFields(domainClassDescription)) {
             JavaFieldDeclaration fieldDeclaration = JavaFieldDeclaration
                     .field(fieldDescription.getFieldName())
@@ -222,22 +268,47 @@ public class DomainClassSourceCodeContributor<T extends TypeDeclaration, C exten
                     .returning(fieldDescription.getClassType());
 
             if (fieldDescription == primaryKey) {
-                fieldDeclaration.annotations().add(ClassName.of("jakarta.persistence.Id"));
-                if (domainClassDescription.isPrimaryKeyGenerated()) {
-                    // SQLite locks the whole file, so asking for a number over another connection would wait for this transaction
-                    boolean isIdentity = this.description.isTransactional() && this.description.getRequestedDependencies().containsKey("sqlite")
-                            && !primaryKey.getClassType().equals("java.util.UUID");
+                fieldDeclaration.annotations().add(ClassName.of(annotations + "Id"));
+                if (domainClassDescription.isPrimaryKeyGenerated() && !domainClassDescription.isInMongo()) {
+                    IdStrategy strategy = getIdStrategy(primaryKey.getClassType());
                     fieldDeclaration.annotations().add(ClassName.of("jakarta.persistence.GeneratedValue"), annotation -> {
-                        if (isIdentity) annotation.set("strategy", CodeBlock.of("$T.IDENTITY", ClassName.of("jakarta.persistence.GenerationType")));
+                        if (strategy != IdStrategy.AUTO) annotation.set("strategy", CodeBlock.of("$T.$L", ClassName.of("jakarta.persistence.GenerationType"), strategy));
                     });
                 }
             }
             if (fieldDescription == VERSION) {
-                fieldDeclaration.annotations().add(ClassName.of("jakarta.persistence.Version"));
+                fieldDeclaration.annotations().add(ClassName.of(annotations + "Version"));
             }
+            boolean isUnique = uniqueFields.contains(fieldDescription);
+            boolean isQuoted = SQL_WORDS.contains(fieldDescription.getFieldName());
+            if (domainClassDescription.isInMongo()) {
+                if (isUnique) annotateUnique(fieldDeclaration);
+            } else if (isUnique || isQuoted) {
+                fieldDeclaration.annotations().add(ClassName.of("jakarta.persistence.Column"), annotation -> {
+                    if (isQuoted) annotation.set("name", "`" + fieldDescription.getFieldName() + "`");
+                    if (isUnique) annotation.set("unique", true);
+                });
+            }
+
+            EntityPages.annotate(this.description, domainClassDescription, fieldDescription, fieldDeclaration.annotations());
 
             domainClassTypeDeclaration.addFieldDeclaration(fieldDeclaration);
         }
+    }
+
+    private IdStrategy getIdStrategy(String keyType) {
+        if (keyType.equals("java.util.UUID")) {
+            return IdStrategy.AUTO;
+        }
+        // SQLite locks the whole file, so asking for a number over another connection would wait for this transaction
+        if (this.description.isTransactional() && this.description.getRequestedDependencies().containsKey("sqlite")) {
+            return IdStrategy.IDENTITY;
+        }
+        // Most databases have no columns for such large numbers that count up themselves
+        if (this.description.getIdStrategy() == IdStrategy.IDENTITY && keyType.equals("java.math.BigInteger")) {
+            return IdStrategy.AUTO;
+        }
+        return this.description.getIdStrategy();
     }
 
     private String capitalize(String word) {

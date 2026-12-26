@@ -1,0 +1,120 @@
+/* What theme.css says, in the words of Bootstrap */
+:root,
+[data-bs-theme] {
+  --bs-body-bg: var(--page);
+  --bs-body-color: var(--ink);
+  --bs-secondary-color: var(--muted);
+  --bs-border-color: var(--line);
+  --bs-border-color-translucent: var(--line);
+}
+
+a {
+  color: var(--link);
+}
+
+a:hover {
+  color: var(--ink);
+}
+
+.navbar {
+  --bs-navbar-brand-color: var(--on-navbar);
+  --bs-navbar-brand-hover-color: var(--on-navbar);
+  --bs-navbar-color: var(--on-navbar);
+  --bs-navbar-hover-color: var(--on-navbar);
+  background: var(--navbar);
+}
+
+.navbar .nav-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+.navbar .nav-link[aria-current='page'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.logo {
+  height: 2.25rem;
+  max-width: 12rem;
+  object-fit: contain;
+  object-position: left;
+}
+
+.hero {
+  background: var(--highlight);
+  color: var(--on-highlight);
+}
+
+.btn-primary {
+  --bs-btn-color: var(--on-primary);
+  --bs-btn-bg: var(--primary);
+  --bs-btn-border-color: var(--primary);
+  --bs-btn-hover-color: var(--on-primary);
+  --bs-btn-hover-bg: var(--primary-hover);
+  --bs-btn-hover-border-color: var(--primary-hover);
+  --bs-btn-active-color: var(--on-primary);
+  --bs-btn-active-bg: var(--primary-hover);
+  --bs-btn-active-border-color: var(--primary-hover);
+}
+
+.btn-outline-secondary {
+  --bs-btn-color: var(--ink);
+  --bs-btn-bg: var(--surface);
+  --bs-btn-border-color: var(--line);
+  --bs-btn-hover-color: var(--ink);
+  --bs-btn-hover-bg: var(--surface);
+  --bs-btn-hover-border-color: var(--muted);
+  --bs-btn-active-color: var(--ink);
+  --bs-btn-active-bg: var(--page);
+  --bs-btn-active-border-color: var(--muted);
+}
+
+.btn-delete {
+  --bs-btn-color: var(--danger);
+  --bs-btn-hover-color: var(--danger);
+  --bs-btn-hover-border-color: var(--danger);
+  --bs-btn-active-color: var(--danger);
+  --bs-btn-active-border-color: var(--danger);
+}
+
+.badge-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.card,
+.list-group {
+  --bs-card-bg: var(--surface);
+  --bs-list-group-bg: var(--surface);
+}
+
+.table {
+  --bs-table-bg: var(--surface);
+}
+
+.table > :not(caption) > * > * {
+  padding: 0.75rem 1rem;
+}
+
+.table th {
+  white-space: nowrap;
+}
+
+.form-control,
+.form-check-input:not(:checked) {
+  border-color: var(--muted);
+  background-color: var(--surface);
+}
+
+.form-check-input:checked {
+  border-color: var(--primary);
+  background-color: var(--primary);
+}
+
+.btn:focus-visible,
+.form-control:focus,
+.form-check-input:focus {
+  border-color: var(--link);
+  box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--link) 40%, transparent);
+}

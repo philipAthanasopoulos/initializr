@@ -1,0 +1,16 @@
+{{=<% %>=}}
+<script setup>
+defineProps(['name', 'label', 'type', 'step'])
+const value = defineModel()
+</script>
+
+<template>
+  <div v-if="type === 'checkbox'" class="<%css.check%>">
+    <input v-model="value" class="<%css.checkbox%>" type="checkbox" :id="name" />
+    <label class="<%css.checkLabel%>" :for="name">{{ label }}</label>
+  </div>
+  <div v-else class="<%css.field%>">
+    <label class="<%css.fieldLabel%>" :for="name">{{ label }}</label>
+    <input v-model="value" class="<%css.input%>" :type="type ?? 'text'" :step="step" :id="name" />
+  </div>
+</template>

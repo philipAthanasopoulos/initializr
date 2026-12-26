@@ -1,0 +1,74 @@
+@import 'tailwindcss'{{source}};
+
+@theme inline {
+  --color-navbar: var(--navbar);
+  --color-on-navbar: var(--on-navbar);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-highlight: var(--highlight);
+  --color-on-highlight: var(--on-highlight);
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-link: var(--link);
+  --color-danger: var(--danger);
+}
+
+@layer components {
+  .nav-link {
+    @apply block rounded-lg px-3 py-2 font-medium whitespace-nowrap hover:underline hover:underline-offset-4 aria-[current=page]:bg-accent aria-[current=page]:text-on-accent;
+  }
+
+  .link {
+    @apply font-medium text-link hover:underline hover:underline-offset-4;
+  }
+
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center rounded-lg border border-transparent px-4 py-2 font-semibold disabled:cursor-default disabled:opacity-60;
+  }
+
+  .btn-primary {
+    @apply bg-primary text-on-primary hover:bg-primary-hover;
+  }
+
+  .btn-plain {
+    @apply border-line bg-surface hover:border-muted;
+  }
+
+  .btn-danger {
+    @apply border-line bg-surface text-danger hover:border-danger;
+  }
+
+  .card {
+    @apply rounded-xl border border-line bg-surface;
+  }
+
+  .badge {
+    @apply inline-block rounded-full px-2.5 py-0.5 text-sm font-medium;
+  }
+
+  .input {
+    @apply w-full rounded-lg border border-muted bg-surface px-3 py-2 focus:border-link focus:outline-1 focus:outline-link;
+  }
+
+  .data-table {
+    @apply w-full text-left;
+
+    th {
+      @apply px-6 py-3 text-sm font-semibold whitespace-nowrap text-muted;
+    }
+
+    td {
+      @apply border-t border-line px-6 py-4;
+    }
+
+    tbody tr {
+      @apply hover:bg-page;
+    }
+  }
+}

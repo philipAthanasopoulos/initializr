@@ -9,6 +9,7 @@ import io.spring.initializr.generator.project.FieldDescription;
 import io.spring.initializr.generator.project.LockingType;
 import io.spring.initializr.generator.project.ProjectDescription;
 import io.spring.initializr.generator.project.contributor.ProjectContributor;
+import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -53,12 +54,17 @@ public class RepositorySourceCodeContributor<T extends TypeDeclaration, C extend
             JavaTypeDeclaration repositoryTypeDeclaration = repositoryCompilationUnit.createTypeDeclaration(
                     domainClassDescription.getClassName() + "Repository");
             repositoryTypeDeclaration.annotations().add(ClassName.of("org.springframework.stereotype.Repository"));
-            repositoryTypeDeclaration.extend("org.springframework.data.jpa.repository.JpaRepository");
+            repositoryTypeDeclaration.extend(domainClassDescription.isInMongo() ? "org.springframework.data.mongodb.repository.MongoRepository"
+                    : "org.springframework.data.jpa.repository.JpaRepository");
             repositoryTypeDeclaration.extendedGenerics(
                     Layer.DOMAIN.typeOf(this.description, domainClassDescription.getClassName()),
                     domainClassDescription.getPrimaryKeyField().getClassType()
             );
             repositoryTypeDeclaration.modifiers(PUBLIC | INTERFACE);
+            if (domainClassDescription.isInMongo()) {
+                addExistsMethods(domainClassDescription, repositoryTypeDeclaration);
+                continue;
+            }
             if (CacheContributor.isCached(this.description)) {
                 addCachedFindAllMethod(domainClassDescription, repositoryTypeDeclaration);
             }
@@ -104,6 +110,27 @@ public class RepositorySourceCodeContributor<T extends TypeDeclaration, C extend
         findByIdForUpdate.annotations().add(ClassName.of("org.springframework.data.jpa.repository.Query"),
                 (annotation) -> annotation.set("value", "select e from " + className + " e where e." + primaryKey.getFieldName() + " = :id"));
         repositoryTypeDeclaration.addMethodDeclaration(findByIdForUpdate);
+    }
+
+    /**
+     * MongoDB does not know which records refer to one that is deleted, so it is asked.
+     */
+    private void addExistsMethods(DomainClassDescription domainClassDescription, JavaTypeDeclaration repositoryTypeDeclaration) {
+        AssociationField.of(domainClassDescription.getClassName(), this.description.getAssotiationDescriptions()).stream()
+                .filter(AssociationField::isOwner)
+                .forEach(link -> repositoryTypeDeclaration.addMethodDeclaration(JavaMethodDeclaration.method(nameExistsMethod(link.name()))
+                        .returning("boolean")
+                        .parameters(Parameter.of(link.type().toLowerCase(), Layer.DOMAIN.typeOf(this.description, link.type())))
+                        .withoutBody()));
+    }
+
+    /**
+     * Return the name of the method that tells whether an entity has a link to a record.
+     */
+    static String nameExistsMethod(String link) {
+        // Spring Data takes two capitals at the start for the name as it is
+        boolean hasSecondCapital = link.length() > 1 && Character.isUpperCase(link.charAt(1));
+        return "existsBy" + (hasSecondCapital ? link : StringUtils.capitalize(link));
     }
 
     @Override

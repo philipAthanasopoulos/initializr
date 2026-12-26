@@ -5,6 +5,7 @@ io.spring.initializr.generator.spring.build.maven.MavenProjectGenerationConfigur
 io.spring.initializr.generator.spring.cloud.TerraformProjectGenerationConfiguration,\
 io.spring.initializr.generator.spring.code.SourceCodeProjectGenerationConfiguration,\
 io.spring.initializr.generator.spring.code.groovy.GroovyProjectGenerationConfiguration,\
+io.spring.initializr.generator.spring.code.java.FrontendProjectGenerationConfiguration,\
 io.spring.initializr.generator.spring.code.java.GraphQlProjectGenerationConfiguration,\
 io.spring.initializr.generator.spring.code.java.JavaProjectGenerationConfiguration,\
 io.spring.initializr.generator.spring.code.kotlin.KotlinProjectGenerationConfiguration,\
